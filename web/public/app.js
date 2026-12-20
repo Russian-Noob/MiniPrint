@@ -122,7 +122,10 @@ function picture(){
 }
 function render(){
  valid=true
- if(!busy){msg('');$('job').hidden=true}
+ if(!busy){
+  if(!$('job').hidden)feedback=''
+  msg('');$('job').hidden=true
+ }
  $('points').textContent=sizes[mode]
  $('power').textContent=$('density').value
  const p=$('paper')
@@ -137,10 +140,14 @@ function render(){
  const length=(rows/8).toLocaleString('ru-RU',{maximumFractionDigits:1})
  $('measure').textContent=mode===0?'50 × 15 мм':
   !valid?'Нет данных для печати':(mode===3?pages.length+' стр. · ':'')+'384 × '+rows+' точек · ≈ '+length+' мм'
+ if(!busy)hint()
 }
 function select(i){
  mode=i
- document.querySelectorAll('nav button').forEach((b,j)=>b.classList.toggle('active',i===j))
+ document.querySelectorAll('nav button').forEach((b,j)=>{
+  b.classList.toggle('active',i===j)
+  b.setAttribute('aria-pressed',String(i===j))
+ })
  document.querySelectorAll('article').forEach((a,j)=>a.hidden=i!==j)
  $('transfer').hidden=i!==0;$('font').hidden=i>1
  $('size').max=i?96:40;$('size').value=sizes[i]||40
@@ -310,7 +317,7 @@ $('result').after(cancelFile)
 $('file').onchange=async e=>{
  const file=e.target.files[0]
  if(!file)return
- originals=[];pages=[];render();e.target.disabled=true;$('result').textContent='Подготовка страниц…'
+ originals=[];pages=[];e.target.disabled=true;render();$('result').textContent='Подготовка страниц…'
  const controller=new AbortController(),{signal}=controller
  const timeout=setTimeout(()=>controller.abort(new DOMException('Таймаут','TimeoutError')),600000)
  cancelFile.hidden=false
@@ -383,7 +390,53 @@ $('png').onclick=()=>{
  const a=document.createElement('a')
  a.download='MiniPrint-'+index+'.png';a.href=c.toDataURL();a.click()
 }
-if(!navigator.bluetooth){
+const bluetooth=!!navigator.bluetooth
+let printer, connecting=false, cancelled=false,checking=false
+let feedback='',batteryLevel=null,retryTimer
+function battery(value){
+ batteryLevel=value
+ $('charge').textContent=value===null?'—':value+'%'
+ $('battery').style.setProperty('--charge',(value??0)+'%')
+ $('battery').classList.toggle('unknown',value===null)
+ $('battery').classList.toggle('low',value!==null&&value<=20)
+ $('battery').title='Заряд принтера · '+(value===null?'нет данных':value+'%')+(printer?' · Обновить':'')
+ $('battery').setAttribute('aria-label',$('battery').title)
+}
+function controls(){
+ document.body.classList.toggle('sending',busy)
+ $('action').textContent=connecting?'Поиск…':printer?'Отключить':bluetooth?'Подключить':'Подробнее'
+ $('connect').disabled=busy||connecting||checking
+ $('battery').disabled=!printer||busy||connecting||checking
+ $('print').disabled=connecting||checking||(busy&&cancelled)
+ $('print').querySelector('b').textContent=busy?(cancelled?'Остановка…':'Остановить'):printer?'Печать':'Подключить принтер'
+ $('line').hidden=!busy
+}
+function hint(){
+ const low=batteryLevel!==null&&batteryLevel<=20
+ const loading=mode===3&&$('file').disabled
+ $('hint').textContent=feedback||(!bluetooth?'Доступны сохранение PNG и печать через ОС.':
+  !printer?'Включите принтер и выберите MXW01 в списке Bluetooth.':
+  loading?'Готовим документ. Дождитесь появления страниц.':
+  low?'Низкий заряд. Подключите принтер к питанию.':
+  valid?'Готов к печати. Проверьте макет и нажмите «Печать».':
+  ['Заполните этикетку.','Введите текст.','Выберите фотографию.','Выберите PDF, Word или Excel.'][mode])
+}
+function status(title,detail='',type=''){
+ $('state').textContent=title
+ $('state').className=type||(printer?'online':'')
+ document.body.classList.toggle('online',!!printer)
+ feedback=detail
+ battery(printer?batteryLevel:null)
+ controls()
+ hint()
+}
+function explain(error){
+ if(error.name==='NotFoundError')return 'Принтер не выбран. Включите MXW01 и повторите поиск.'
+ if(error.name==='NetworkError'||/GATT/.test(error.message))return 'Проверьте Bluetooth и отключите MXW01 от других устройств.'
+ return error.message
+}
+if(!bluetooth){
+ $('help').open=true
  $('state').textContent='Без Bluetooth'
  $('support').textContent='Этот браузер не поддерживает Web Bluetooth. Для прямой печати на MXW01 откройте сайт в Chrome на Android, Windows, macOS или ChromeOS. На iPhone и iPad можно сохранить PNG или выбрать системный принтер.'
  $('print').hidden=true
@@ -391,39 +444,68 @@ if(!navigator.bluetooth){
  $('copies').parentElement.hidden=true
 }
 refresh();select(0)
-let printer, connecting=false, cancelled=false
-function status(online,title){
- $('state').textContent=title
- for(const el of [$('state'),document.body])el.classList.toggle('online',online)
+status(bluetooth?'Не подключён':'Без Bluetooth')
+$('battery').onclick=async()=>{
+ if(!printer||connecting||busy||checking)return
+ const link=printer
+ checking=true
+ status('Подключён','Обновляем данные принтера…')
+ try{
+  await link.check()
+  if(printer===link)status('Подключён')
+ }catch(e){
+  if(printer===link){battery(null);status('Подключён',explain(e),'problem')}
+ }finally{checking=false;controls()}
+}
+function retry(device,attempt){
+ clearTimeout(retryTimer)
+ if(!attempt||attempt>3||!$('retry').checked)return
+ retryTimer=setTimeout(()=>{
+  if(!printer&&$('retry').checked)connect(device,attempt)
+ },1000*2**(attempt-1))
 }
 async function connect(device,attempt=0){
  if(connecting||busy)return
  if(!navigator.bluetooth)return alert($('support').textContent)
+ clearTimeout(retryTimer)
  connecting=true
- status(false,'Подключение…')
+ status(attempt?'Повтор '+attempt+' из 3':'Поиск…',device?'Восстанавливаем соединение с MXW01…':'Выберите MXW01 в окне Bluetooth.','waiting')
  const link=new Printer()
+ link.onBattery=value=>{
+  if(printer===link||connecting&&!printer){
+   battery(value)
+   if(!busy&&!checking)hint()
+  }
+ }
+ link.onPause=()=>{
+  if(busy&&!cancelled&&printer===link){
+   $('hint').textContent='Принтер запросил паузу. Ждём возобновления…'
+   $('jobTitle').textContent='Пауза принтера'
+  }
+ }
  try{
   device??=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'MXW01'}],optionalServices:[0xae30]})
+  status('Подключение…','Проверяем состояние принтера…','waiting')
   await link.open(device,()=>{
    if(printer!==link)return
-   printer=null;status(false,'Связь потеряна')
-   if($('retry').checked)setTimeout(()=>{if(!printer)connect(device,1)},1000)
+   printer=null
+   status('Связь потеряна',$('retry').checked?'Попробуем подключиться снова.':'Включите принтер и нажмите «Подключить».','problem')
+   retry(device,1)
   })
   printer=link;localStorage.device=device.id
-  status(true,'MXW01 подключён');msg('')
+  status('Подключён');msg('')
  }catch(e){
   device?.gatt.disconnect()
-  status(false,'Подключить MXW01')
-  msg(e.message)
-  if(attempt&&attempt<3&&$('retry').checked)setTimeout(()=>{if(!printer)connect(device,attempt+1)},1000*2**attempt)
- }finally{connecting=false}
+  status('Не подключён',explain(e),'problem')
+  if(attempt)retry(device,attempt+1)
+ }finally{connecting=false;controls()}
 }
 $('connect').onclick=()=>{
  if(busy)return
  if(!printer)return connect()
  const d=printer.device
  printer=null;d.gatt.disconnect();delete localStorage.device
- status(false,'Подключить MXW01')
+ status('Не подключён')
 }
 if($('auto').checked&&localStorage.device&&navigator.bluetooth?.getDevices){
  navigator.bluetooth.getDevices().then(list=>{
@@ -438,6 +520,9 @@ function job(state,title,detail){
  $('jobTitle').textContent=title
  $('jobDetail').textContent=detail
  $('progress').hidden=state!=='printing'
+ feedback=title+' · '+detail
+ hint()
+ controls()
  if(initial)$('print').scrollIntoView({block:'nearest'})
 }
 $('print').onclick=async()=>{
@@ -450,7 +535,7 @@ $('print').onclick=async()=>{
  }
  render()
  if(!valid)return msg($('message').textContent||'Добавьте содержимое для печати.')
- if(!printer){await connect();if(printer)msg('Принтер подключён. Нажмите «Печать».');return}
+ if(!printer){await connect();return}
  const link=printer,total=copies,density=+$('density').value
  const parts=[]
  for(const c of paper.children){
@@ -467,6 +552,7 @@ $('print').onclick=async()=>{
  const bytesPerCopy=parts.reduce((sum,p)=>sum+p.length,0)
  let sent=0
  $('progress').value=0
+ $('line').style.setProperty('--percent','0%')
  $('print').querySelector('b').textContent='Остановить'
  let done=0
  try{
@@ -481,13 +567,16 @@ $('print').onclick=async()=>{
     if(last===percent&&count!==part.length)return
     last=percent
     $('progress').value=percent
+    $('line').style.setProperty('--percent',percent+'%')
+    $('jobTitle').textContent=count===part.length?'Ожидаем завершения':'Идёт передача'
     $('jobDetail').textContent=detail+(count===part.length?' · Ждём подтверждения MXW01':' · Передано '+percent+'%')
+    $('hint').textContent=$('jobDetail').textContent
    })
    sent+=part.length
   }
   job('complete','Печать завершена','MXW01 подтвердил '+done+' из '+total)
  }catch(e){
   await link.stop().catch(()=>{})
-  job('failed',cancelled?'Печать остановлена':'Ошибка печати',e.message+' · полных копий '+done+' из '+total+'. Проверьте ленту.')
- }finally{busy=false;wake?.release().catch(()=>{});$('print').querySelector('b').textContent='Печать'}
+  job('failed',cancelled?'Печать остановлена':'Ошибка печати',explain(e)+' · полных копий '+done+' из '+total+'. Проверьте ленту.')
+ }finally{busy=false;wake?.release().catch(()=>{});controls()}
 }

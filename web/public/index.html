@@ -1,7 +1,20 @@
 <!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MiniPrint</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="192.png"><link rel="stylesheet" href="style.css">
-<header><div><img src="192.png" width="38" alt="">MiniPrint<span></span><button id="connect"><i>Bluetooth</i><b id="state">Подключить MXW01</b></button><button title="Настройки" id="settings"><i>Settings</i></button></div></header>
+<header>
+ <div class="topbar">
+  <div class="brand"><img src="mark.svg" width="44" alt="">MiniPrint</div>
+  <div id="device">
+   <div class="deviceLine"><b>MXW01</b><span id="state">Не подключён</span>
+    <button id="battery" disabled title="Заряд принтера"><span class="cell"></span><b id="charge">—</b></button>
+   </div>
+   <div id="hint" role="status">Включите принтер и выберите его в списке Bluetooth.</div>
+  </div>
+  <button id="connect"><i>Bluetooth</i><b id="action">Подключить</b></button>
+  <button title="Настройки" id="settings"><i>Settings</i></button>
+ </div>
+ <div id="line" hidden></div>
+</header>
 <main>
 <nav><button class="active"><i>Tag</i>Этикетка</button><button><i>Type</i>Текст</button><button><i>Image</i>Фото</button><button><i>FileText</i>Документ</button></nav>
 <section id="editor">
@@ -21,8 +34,25 @@
 <div class="row" id="transfer"><button id="load"><i>Upload</i>Импорт</button><input id="json" type="file" accept=".json" hidden><button id="export"><i>Download</i>Экспорт</button></div>
 </section>
 <section id="preview"><h2>Предпросмотр<span></span><button title="Увеличить" id="expand"><i>Expand</i></button></h2>
-<div id="stage"><div class="printer"><em>MiniPrint</em></div><div id="paper"></div><small id="measure"></small></div>
-<div class="row"><strong>Плотность</strong><input id="density" type="range" min="50" max="100" value="100"><output id="power">100</output></div>
+<div id="stage">
+ <div class="printer" aria-hidden="true">
+  <svg class="face" viewBox="0 0 360 74">
+   <path fill="#fffdf8" d="M75 41 80 7Q178 2 279 7L285 41Z"/>
+   <path d="M97 16q66-3 161 0m-162 7q53-2 108-1" stroke="#bab1ca" stroke-width="3"/>
+   <path d="M4 71Q7 35 33 34Q155 29 328 34Q352 35 356 71" fill="#b9e5d7"/>
+   <path d="M18 54q4-11 21-12l36-1m231 0 19 1" stroke="white" stroke-width="4"/>
+   <path d="M116 29h127" stroke-width="3"/>
+   <g fill="#f3aca8" stroke="none"><ellipse cx="149" cy="58" rx="8" ry="4"/><ellipse cx="211" cy="58" rx="8" ry="4"/></g>
+   <g fill="currentColor"><ellipse cx="158" cy="51" rx="2.4" ry="4"/><ellipse cx="202" cy="51" rx="2.4" ry="4"/></g>
+   <path d="M173 54q7 9 14 0m-116 1 4-6m4 6 4-6m4 6 4-6"/>
+   <circle class="lamp" cx="299" cy="52" r="6"/>
+   <path fill="#ffda86" d="m43 2 3 10 10 4-10 3-3 10-4-10-10-3 10-4z"/>
+   <path d="m313 18 2-9m6 12 7-8m-1 14 10-3" stroke="#bd7264" stroke-width="3"/>
+  </svg>
+ </div>
+ <div id="paper"></div><small id="measure"></small>
+</div>
+<div class="row"><strong>Плотность</strong><input id="density" aria-label="Плотность печати" type="range" min="50" max="100" value="100"><output id="power">100</output></div>
 <div class="row"><strong>Копии</strong><span></span><button id="minus">−</button><output id="copies">1</output><button id="plus">+</button></div>
 <div id="job" hidden>
 <div role="status" id="jobTitle"></div><div id="jobDetail"></div>
@@ -30,7 +60,7 @@
 </div>
 <p role="status" id="message"></p><button id="print"><i>Printer</i><b>Печать</b></button>
 <div class="row"><button id="png"><i>Download</i>Сохранить PNG</button><button id="system">Печать через ОС</button></div>
-<p id="support">Прямое подключение MXW01 — в Chrome на Android, Windows, macOS и ChromeOS. Для других принтеров используйте печать через ОС.</p></section>
+<details id="help"><summary>Как подключить принтер?</summary><p id="support">Откройте сайт в Chrome на Android, Windows, macOS или ChromeOS. Включите MXW01, отключите его от других устройств и нажмите «Подключить». Выберите принтер в списке Bluetooth. Чтобы обновить заряд, нажмите на батарейку.</p></details></section>
 </main>
 <dialog id="prefs"><h2>Подключение</h2><label><input id="auto" type="checkbox" checked> Подключаться при запуске</label><label><input id="retry" type="checkbox" checked> Восстанавливать связь</label><p>Повторный выбор устройства может потребоваться, если браузер не сохранил доступ.</p><button id="install">Установить на главный экран</button><form method="dialog"><button>Готово</button></form></dialog>
 <dialog id="dates"><h2>Дата этикетки</h2><input id="date" type="date"><button id="fixed">Установить дату</button><label>Автодата · дней от сегодня<input type="number" id="days" value="0" min="-3650" max="3650"></label><button id="today">Применить автодату</button></dialog>

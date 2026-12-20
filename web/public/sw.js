@@ -1,5 +1,5 @@
 const cache='miniprint-site-v2'
-const shell=['./','index.html','app.js','printer.js','style.css','icons.svg','192.png','512.png','manifest.webmanifest']
+const shell=['./','index.html','app.js','printer.js','style.css','icons.svg','mark.svg','192.png','512.png','manifest.webmanifest']
 const pdfAssets=[] // filled by build_site.py
 self.oninstall=e=>e.waitUntil(caches.open(cache).then(c=>c.addAll([...shell,...pdfAssets])).then(()=>self.skipWaiting()))
 self.onactivate=e=>e.waitUntil((async()=>{

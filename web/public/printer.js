@@ -26,6 +26,7 @@ export class Printer{
   finally{clearTimeout(timer)}
  }
  async waitReady(){
+  if(this.pause&&!this.error)this.onPause?.()
   while(this.pause&&!this.error){
    if(Date.now()-this.pause>15000)throw Error('Принтер не возобновил передачу')
    await sleep(50)
@@ -66,6 +67,8 @@ export class Printer{
   if(op===179)return this.fail('Принтер запросил авторизацию')
   if(op===161){
    if(end<13)return this.fail('Неполный ответ MXW01')
+   this.onBattery?.(b[9]<=100?b[9]:null)
+   if(b[12]&&end<14)return this.fail('Ошибка MXW01')
    if(b[12])return this.fail(({1:'Нет бумаги',9:'Нет бумаги',4:'Перегрев',8:'Низкий заряд'})[b[13]]||'Ошибка MXW01')
    if(b[10]>=50)return this.fail('Перегрев')
    if(this.pending?.op===161&&b[6])return this.fail('Принтер занят')
