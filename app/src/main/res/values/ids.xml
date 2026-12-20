@@ -1,0 +1,8 @@
+<resources>
+    <item type="id" name="print_text"/>
+    <item type="id" name="label_first"/>
+    <item type="id" name="label_second"/>
+    <item type="id" name="label_third"/>
+    <item type="id" name="label_bold"/>
+    <item type="id" name="label_size"/>
+</resources>

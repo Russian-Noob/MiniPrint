@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="210" viewBox="0 0 1000 210" role="img" aria-labelledby="name">
+  <title id="name">MiniPrint · MXW01 · Android</title>
+  <rect width="1000" height="210" rx="26" fill="#103b39"/>
+  <g transform="translate(42 39) scale(1.38)">
+    <path fill="#118573" d="M24 4H72Q92 4 92 24V72Q92 92 72 92H24Q4 92 4 72V24Q4 4 24 4Z"/>
+    <path fill="#e1f3eb" d="M31 19H65V32H31Z M24 36H72Q78 36 78 42V62H69V50H27V62H18V42Q18 36 24 36Z"/>
+    <path fill="white" d="M31 54H65V78L57 74 48 78 39 74 31 78Z"/>
+    <path fill="#006857" d="M37 59H59V62H37Z M37 65H52V68H37Z"/>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <text x="202" y="115" font-weight="700" font-size="80" letter-spacing="-3" fill="white">MiniPrint</text>
+    <text x="206" y="155" font-size="20" letter-spacing="3" fill="#a2e8cc">ANDROID  /  BLUETOOTH LE</text>
+  </g>
+  <g transform="translate(663 45) rotate(-5 140 60)">
+    <rect x="4" y="7" width="278" height="120" rx="10" fill="#062c29"/>
+    <rect width="278" height="120" rx="10" fill="#f3faf5"/>
+    <path d="M35 0V120 M243 0V120" stroke="#93b9a7" stroke-width="2" stroke-dasharray="5 6"/>
+    <g fill="#103b39" font-family="monospace" text-anchor="middle">
+      <text x="139" y="60" font-size="39" font-weight="bold" letter-spacing="2">MXW01</text>
+      <text x="139" y="89" font-size="18" letter-spacing="3">384 DOTS</text>
+    </g>
+  </g>
+</svg>
