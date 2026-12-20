@@ -24,6 +24,10 @@ final class Link extends BluetoothGattCallback implements Transport {
 
     void closed(String reason, boolean retryable);
 
+    void started();
+
+    void acknowledged();
+
     void printed();
   }
 
@@ -46,6 +50,7 @@ final class Link extends BluetoothGattCallback implements Transport {
   private String lastStatus = "";
   private Wire.Job job;
   private final Runnable timeout = () -> finish("Тайм-аут. Проверьте принтер перед повтором", true);
+  private final Runnable pauseLimit = () -> finish("Пауза принтера превысила 15 с", true);
   private final Runnable step = this::advance;
 
   Link(Ui ui) {
@@ -220,7 +225,7 @@ final class Link extends BluetoothGattCallback implements Transport {
       return;
     }
     if (job.phase == Phase.CHECK || job.data == null) {
-      close("Запрос остановлен");
+      close(job.data == null ? "Запрос остановлен" : "Отменено до печати");
       return;
     }
     cancel = true;
@@ -244,6 +249,7 @@ final class Link extends BluetoothGattCallback implements Transport {
       close("Android отклонил запись");
       return;
     }
+    if (c == cmd && Wire.opcode(buf) == 0xa9) ui.started();
     arm(9000);
   }
 
@@ -263,6 +269,7 @@ final class Link extends BluetoothGattCallback implements Transport {
             return;
           }
           if (job.phase == Phase.COMPLETE) arm(30000);
+          else if (job.paused) arm(15000);
           schedule(job.phase == Phase.START ? 60 : 30);
         });
   }
@@ -331,14 +338,19 @@ final class Link extends BluetoothGattCallback implements Transport {
             if (job == null) ui.state(lastStatus, true, false);
           }
           if (job == null || cancel) return;
+          boolean wasPaused = job.paused;
+          Phase before = job.phase;
           job.receive(value);
+          if (before == Phase.COMPLETE && job.phase == Phase.DONE) ui.acknowledged();
+          if (wasPaused && (!job.paused || job.phase == Phase.DONE)) h.removeCallbacks(pauseLimit);
           if (job.phase == Phase.ERROR) {
             close(job.error);
             return;
           }
-          if (job.paused) {
+          if (!wasPaused && job.paused && job.phase != Phase.DONE) {
             ui.state("Пауза по запросу принтера", true, true);
-            arm(15000);
+            h.postDelayed(pauseLimit, 15000);
+            if (!writing) arm(15000);
           }
           if (!writing) schedule(0);
         });

@@ -92,9 +92,12 @@ final class CropDialog extends Dialog {
     b.setMinHeight(dp(48));
     b.setPadding(dp(2), dp(6), dp(2), dp(6));
     GradientDrawable bg = new GradientDrawable();
-    bg.setCornerRadius(dp(12));
+    bg.setCornerRadius(dp(24));
     bg.setColor(primary ? mint : 0xff2e474e);
-    b.setBackground(bg);
+    b.setStateListAnimator(null);
+    b.setBackground(
+        new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x33FFFFFF), bg, null));
     b.setTextColor(primary ? paper : Color.WHITE);
     b.setOnClickListener(click);
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);

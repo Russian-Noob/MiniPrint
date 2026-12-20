@@ -19,13 +19,55 @@ import java.util.*;
 import java.util.concurrent.*;
 
 public final class MainActivity extends Activity implements PrintSession.Screen {
-  static final int INK = 0xff162e36,
-      TEAL = 0xff006857,
-      LIGHT = 0xffe1f3eb,
-      GREY = 0xff48646a,
-      PAPER = 0xfff4f7f5;
+  static final int INK = 0xff172B28,
+      TEAL = 0xff006B5B,
+      LIGHT = 0xffD1EFE6,
+      GREY = 0xff50635E,
+      PAPER = 0xffF6F8F7;
   private static final int PICK = 107;
   private LinearLayout column, choices, tools, more;
+  private LinearLayout proofFrame;
+  private Button settings;
+  private TextView photoIntro;
+
+  void icon(TextView v, int id, int color) {
+    android.graphics.drawable.Drawable d = getDrawable(id).mutate();
+    d.setTint(color);
+    v.setCompoundDrawablesRelativeWithIntrinsicBounds(d, null, null, null);
+    v.setCompoundDrawablePadding(dp(6));
+  }
+
+  void surface(Button b, int bg, int fg) {
+    b.setTextColor(fg);
+    b.setBackground(
+        new android.graphics.drawable.RippleDrawable(
+            ColorStateList.valueOf((fg & 0x00ffffff) | 0x25000000),
+            shape(bg, 28),
+            shape(Color.WHITE, 28)));
+  }
+
+  Button iconButton(int id, String description, View.OnClickListener click) {
+    Button b = button("", false, click);
+    surface(b, Color.TRANSPARENT, TEAL);
+    b.setPadding(dp(14), 0, dp(14), 0);
+    b.setContentDescription(description);
+    if (Build.VERSION.SDK_INT >= 26) b.setTooltipText(description);
+    icon(b, id, TEAL);
+    b.setCompoundDrawablePadding(0);
+    return b;
+  }
+
+  void settingsDialog() {
+    if (more.getParent() instanceof ViewGroup) ((ViewGroup) more.getParent()).removeView(more);
+    ScrollView scroll = new ScrollView(this);
+    scroll.addView(more);
+    new AlertDialog.Builder(this)
+        .setTitle("Настройки")
+        .setView(scroll)
+        .setPositiveButton("Готово", null)
+        .show();
+  }
+
   private TextView status, log, size, densityLabel, toneLabel, tip;
   private EditText text;
   private TextPanel formatting;
@@ -39,7 +81,8 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
   private SeekBar zoom;
   private Button connect, check, print, stop, photoTab, textTab, choose, rotate;
   private SeekBar density, tone;
-  private CheckBox alternate;
+  private CheckBox alternate, autoStart, autoRetry;
+  private Button forget;
   private PrintSession session;
   private static final int TEXT_LIMIT = 360;
   private TextView textCount;
@@ -138,10 +181,12 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
     b.setMinWidth(0);
     b.setAllCaps(false);
     b.setText(t);
-    b.setTextSize(15);
-    b.setTypeface(Typeface.DEFAULT_BOLD);
-    b.setTextColor(primary ? Color.WHITE : TEAL);
-    b.setBackground(shape(primary ? TEAL : LIGHT, 13));
+    b.setTextSize(primary ? 16 : 14);
+    b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    b.setLetterSpacing(0);
+    b.setStateListAnimator(null);
+    b.setMinimumWidth(dp(48));
+    surface(b, primary ? TEAL : LIGHT, primary ? Color.WHITE : TEAL);
     b.setMinHeight(dp(48));
     b.setPadding(dp(6), dp(6), dp(6), dp(6));
     b.setOnClickListener(click);
@@ -152,7 +197,7 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
     SeekBar s = new SeekBar(this);
     s.setMax(max);
     s.setProgress(value);
-    s.setMinimumHeight(dp(44));
+    s.setMinimumHeight(dp(48));
     s.setContentDescription(description);
     s.setProgressTintList(ColorStateList.valueOf(TEAL));
     s.setThumbTintList(ColorStateList.valueOf(TEAL));
@@ -180,6 +225,7 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
           }
         });
     add(s, 0);
+    s.getLayoutParams().height = dp(48);
     return s;
   }
 
@@ -192,7 +238,7 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
     v.setVisibility(show ? View.VISIBLE : View.GONE);
   }
 
-  private void setCopies(int n) {
+  void setCopies(int n) {
     if (busy) return;
     copies = Math.max(1, Math.min(PrintSession.MAX_COPIES, n));
     update();
@@ -226,12 +272,23 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
     copyCount.setContentDescription(getString(R.string.copies, copies));
     print.setText(getString(R.string.print_many, copies));
     print.setContentDescription(getString(R.string.print_description, copies));
-    connect.setText(
-        current != null ? "Остановить поиск" : !session.hasLink() ? "Найти MXW01" : "Отключить");
+    connect.setText(current != null ? "Стоп" : !session.hasLink() ? "Найти" : "Отключить");
+    connect.setContentDescription(
+        current != null
+            ? "Остановить поиск"
+            : session.hasLink() ? "Отключить принтер" : "Найти MXW01");
     enable(connect, !busy);
     enable(check, connected && !busy);
     enable(print, connected && !busy && pixels != null && !rendering && !loading);
     enable(alternate, !busy);
+    String savedPrinter = session.savedPrinter();
+    forget.setText(
+        savedPrinter == null
+            ? "Нет сохранённого принтера"
+            : "Забыть MXW01 · " + savedPrinter.substring(Math.max(0, savedPrinter.length() - 5)));
+    enable(forget, !busy && savedPrinter != null && current == null);
+    enable(autoStart, !busy);
+    enable(autoRetry, !busy);
     enable(density, !busy);
     enable(text, !busy);
     enable(photoTab, !busy && !loading);
@@ -255,12 +312,29 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
     visible(textCount, !showPhoto && !showLabel);
     visible(formatting, !showPhoto && !showLabel);
     visible(tools, showPhoto);
+    visible(rotate, photo != null);
+    boolean emptyPhoto = showPhoto && photo == null;
+    visible(densityLabel, !emptyPhoto);
+    visible(density, !emptyPhoto);
+    visible(photoIntro, emptyPhoto);
     visible(labelPanel, showLabel);
     labelPanel.lock(busy);
     formatting.lock(busy);
     visible(tone, showPhoto && photo != null);
     visible(toneLabel, showPhoto && photo != null);
     visible(preview, proof != null);
+    visible(proofFrame, proof != null);
+    size.setClickable(proof != null && !busy);
+    visible(check, connected && !busy);
+    visible(connect, !busy);
+    visible(
+        tip,
+        busy
+            || session.showResult()
+            || !connected
+            || loading
+            || rendering
+            || (pixels == null && !emptyPhoto));
     choose.setText(loading ? "Загрузка…" : photo == null ? "Выбрать фото" : "Другое фото");
     tip.setText(
         busy || session.showResult()
@@ -275,8 +349,9 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
   }
 
   void tab(Button v, boolean active) {
-    v.setBackground(shape(active ? INK : Color.WHITE, 12));
-    v.setTextColor(active ? Color.WHITE : INK);
+    surface(v, active ? TEAL : Color.TRANSPARENT, active ? Color.WHITE : GREY);
+    for (android.graphics.drawable.Drawable glyph : v.getCompoundDrawablesRelative())
+      if (glyph != null) glyph.setTint(active ? Color.WHITE : GREY);
     v.setSelected(active);
   }
 
@@ -302,7 +377,7 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
       preview.edit(photo, frame, false);
       queueRaster();
     } else if (photoUri != null) loadPhoto(photoUri, true);
-    else clear("Выберите снимок из галереи для предпросмотра");
+    else clear("Перед печатью можно обрезать снимок, изменить масштаб и настроить тон.");
   }
 
   @Override
@@ -329,14 +404,37 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
     page.addView(root, new LinearLayout.LayoutParams(-1, 0, 1));
     column = new LinearLayout(this);
     column.setOrientation(LinearLayout.VERTICAL);
-    column.setPadding(dp(18), dp(16), dp(18), dp(20));
+    column.setPadding(dp(16), dp(4), dp(16), dp(24));
     root.addView(column);
-    TextView brand = title("MiniPrint", 29, INK);
-    brand.setTypeface(Typeface.DEFAULT_BOLD);
-    TextView version = title(getString(R.string.version, BuildConfig.VERSION_NAME), 12, TEAL);
-    version.setGravity(Gravity.END);
-    pair(brand, version, 0);
-    status = label("Нет подключения", 15, GREY, 6);
+    LinearLayout toolbar = new LinearLayout(this);
+    toolbar.setGravity(Gravity.CENTER_VERTICAL);
+    TextView brand = title("MiniPrint", 23, INK);
+    brand.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    icon(brand, R.drawable.ic_printer, TEAL);
+    brand.setCompoundDrawablePadding(dp(10));
+    toolbar.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+    settings = iconButton(R.drawable.ic_settings, "Настройки и журнал", v -> settingsDialog());
+    toolbar.addView(settings, new LinearLayout.LayoutParams(dp(48), dp(48)));
+    add(toolbar, 0);
+    LinearLayout device = new LinearLayout(this);
+    device.setGravity(Gravity.CENTER_VERTICAL);
+    device.setPadding(dp(12), dp(8), dp(8), dp(8));
+    device.setBackground(shape(Color.WHITE, 20));
+    ImageView bluetooth = new ImageView(this);
+    bluetooth.setImageResource(R.drawable.ic_bluetooth);
+    bluetooth.setBackground(shape(LIGHT, 20));
+    bluetooth.setPadding(dp(7), dp(7), dp(7), dp(7));
+    device.addView(bluetooth, new LinearLayout.LayoutParams(dp(36), dp(36)));
+    LinearLayout info = new LinearLayout(this);
+    info.setOrientation(LinearLayout.VERTICAL);
+    info.setPadding(dp(10), 0, dp(4), 0);
+    TextView printerName = title("MXW01", 16, INK);
+    printerName.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    info.addView(printerName);
+    status = title("Нет подключения", 13, GREY);
+    status.setPadding(0, dp(3), 0, 0);
+    info.addView(status);
+    device.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
     connect =
         button(
             "",
@@ -350,33 +448,54 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
               else find();
             });
     check =
-        button(
-            "Состояние",
-            false,
+        iconButton(
+            R.drawable.ic_refresh,
+            "Обновить состояние",
             v -> {
               if (session.hasLink()) session.check();
             });
-    pair(connect, check, 12);
+    device.addView(check, new LinearLayout.LayoutParams(dp(48), dp(48)));
+    connect.setPadding(dp(10), 0, dp(10), 0);
+    connect.setMaxWidth(dp(124));
+    device.addView(connect, new LinearLayout.LayoutParams(-2, -2));
+    add(device, 6);
     choices = new LinearLayout(this);
     choices.setOrientation(LinearLayout.VERTICAL);
     add(choices, 0);
     photoTab = button("Фото", false, v -> select(true, false));
     textTab = button("Текст", false, v -> select(false, false));
     labelTab = button("Этикетка", false, v -> select(false, true));
-    LinearLayout tabs = pair(photoTab, textTab, 18);
-    LinearLayout.LayoutParams lastTab = new LinearLayout.LayoutParams(0, -2, 1.22f);
-    lastTab.leftMargin = dp(8);
-    tabs.addView(labelTab, lastTab);
+    LinearLayout tabs = new LinearLayout(this);
+    tabs.setGravity(Gravity.CENTER);
+    tabs.setBackground(shape(0xffE6ECEA, 28));
+    tabs.setPadding(dp(3), dp(3), dp(3), dp(3));
+    Button[] modes = {labelTab, textTab, photoTab};
+    int[] icons = {R.drawable.ic_label, R.drawable.ic_text, R.drawable.ic_photo};
+    for (int i = 0; i < modes.length; i++) {
+      Button mode = modes[i];
+      if (getResources().getConfiguration().screenWidthDp >= 360
+          && getResources().getConfiguration().fontScale <= 1.1f) {
+        icon(mode, icons[i], TEAL);
+        mode.setPadding(dp(10), 0, dp(6), 0);
+      }
+      tabs.addView(mode, new LinearLayout.LayoutParams(0, -2, i == 0 ? 1.22f : 1));
+    }
+    add(tabs, 12);
     labelPanel =
         new LabelPanel(
             this,
             () -> {
               if (showLabel) queueText();
             });
-    add(labelPanel, 10);
+    add(labelPanel, 6);
     choose = button("Выбрать фото", false, v -> openPicker());
     rotate = button("Повернуть 90°", false, v -> place(frame.clockwise()));
-    tools = pair(choose, rotate, 8);
+    photoIntro = label("Фото из галереи", 20, INK, 28);
+    photoIntro.setGravity(Gravity.CENTER);
+    photoIntro.setCompoundDrawablesWithIntrinsicBounds(0, R.drawable.photo_empty, 0, 0);
+    photoIntro.setCompoundDrawablePadding(dp(16));
+    photoIntro.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    tools = pair(choose, rotate, 16);
     text = new EditText(this);
     text.setBackground(shape(Color.WHITE, 12));
     text.setPadding(dp(14), dp(12), dp(14), dp(12));
@@ -392,9 +511,11 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
     textCount.setGravity(Gravity.END);
     formatting = new TextPanel(this, text, this::queueText);
     add(formatting, 12);
-    size = label("", 13, GREY, 16);
+    size = label("", 14, INK, 0);
+    size.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    size.setTextColor(GREY);
     preview = new ProofView(this, this::place);
-    preview.setBackground(shape(0xffe1e9e6, 12));
+    preview.setBackgroundColor(Color.TRANSPARENT);
     preview.setOnClickListener(
         v -> {
           if (proof == null || rendering) return;
@@ -406,7 +527,16 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
           scroll.addView(enlarged, new ScrollView.LayoutParams(-1, -2));
           new AlertDialog.Builder(this).setView(scroll).setPositiveButton("Закрыть", null).show();
         });
-    add(preview, 7);
+    proofFrame = new LinearLayout(this);
+    proofFrame.setPadding(dp(12), dp(12), dp(12), dp(12));
+    proofFrame.setBackground(shape(0xffE2EAE7, 18));
+    proofFrame.addView(preview, new LinearLayout.LayoutParams(-1, -2));
+    add(proofFrame, 0);
+    size.setOnClickListener(
+        v -> {
+          if (proof != null && !busy) preview.performClick();
+        });
+    size.setMinimumHeight(dp(48));
     guide =
         label("Двигайте фото пальцем. Для масштаба сведите или разведите два пальца.", 13, GREY, 6);
     crop =
@@ -440,28 +570,45 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
     densityLabel = label(getString(R.string.density, saved), 15, INK, 10);
     densityLabel.setTypeface(Typeface.DEFAULT_BOLD);
     density = slider(Wire.HIGH - Wire.LOW, saved - Wire.LOW, "Плотность печати");
-    label("От 50 до 100. Влияет на насыщенность отпечатка на бумаге.", 13, GREY, 0);
-    Button advanced =
-        button(
-            "Журнал и настройки",
-            false,
-            v -> {
-              boolean open = more.getVisibility() != View.VISIBLE;
-              visible(more, open);
-              ((Button) v).setText(open ? "Скрыть настройки" : "Журнал и настройки");
-              if (open) root.post(() -> root.fullScroll(View.FOCUS_DOWN));
-            });
-    add(advanced, 16);
+    density.setContentDescription("Плотность печати от 50 до 100");
     more = new LinearLayout(this);
     more.setOrientation(LinearLayout.VERTICAL);
-    add(more, 4);
-    visible(more, false);
+    more.setPadding(dp(20), dp(8), dp(20), dp(12));
     LinearLayout content = column;
     column = more;
+    label(getString(R.string.version, BuildConfig.VERSION_NAME), 14, GREY, 0);
+    autoStart = new CheckBox(this);
+    autoStart.setText("Подключаться при запуске и возврате");
+    autoStart.setTextColor(INK);
+    autoStart.setChecked(session.autoStart());
+    autoStart.setOnCheckedChangeListener((v, on) -> session.setAutoStart(on));
+    autoStart.setMinimumHeight(dp(48));
+    add(autoStart, 4);
+    autoRetry = new CheckBox(this);
+    autoRetry.setText("Восстанавливать связь после обрыва");
+    autoRetry.setTextColor(INK);
+    autoRetry.setChecked(session.autoRetry());
+    autoRetry.setOnCheckedChangeListener((v, on) -> session.setAutoRetry(on));
+    autoRetry.setMinimumHeight(dp(48));
+    add(autoRetry, 4);
+    forget =
+        button(
+            "Забыть принтер",
+            false,
+            v ->
+                new AlertDialog.Builder(this)
+                    .setTitle("Забыть сохранённый принтер?")
+                    .setMessage("Для подключения понадобится заново выбрать MXW01.")
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton("Забыть", (dialog, which) -> session.forgetPrinter())
+                    .show());
+    add(forget, 6);
     alternate = new CheckBox(this);
+    alternate.setChecked(b != null && b.getBoolean("alternate"));
     alternate.setText(R.string.compatibility);
     alternate.setTextColor(INK);
     alternate.setTextSize(14);
+    alternate.setMinimumHeight(dp(48));
     add(alternate, 4);
     label("Для проверенного MXW01 оставьте выключенным.", 13, GREY, 2);
     label("ЖУРНАЛ BLE", 12, GREY, 17).setLetterSpacing(.08f);
@@ -473,7 +620,8 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
     column = new LinearLayout(this);
     column.setOrientation(LinearLayout.VERTICAL);
     column.setBackgroundColor(Color.WHITE);
-    column.setPadding(dp(18), dp(8), dp(18), dp(12));
+    column.setElevation(dp(4));
+    column.setPadding(dp(16), dp(6), dp(16), dp(12));
     page.addView(column, new LinearLayout.LayoutParams(-1, -2));
     tip = label("", 13, GREY, 0);
     tip.setGravity(Gravity.CENTER);
@@ -493,11 +641,23 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
     moreCopies.setContentDescription(getString(R.string.more_copies));
     copyCount = button("", false, v -> chooseCopies());
     copyCount.setTextSize(17);
-    row.addView(fewer, new LinearLayout.LayoutParams(dp(48), dp(48)));
-    row.addView(copyCount, new LinearLayout.LayoutParams(0, dp(48), 1));
-    row.addView(moreCopies, new LinearLayout.LayoutParams(dp(48), dp(48)));
+    for (Button step : new Button[] {fewer, moreCopies, copyCount})
+      surface(step, Color.TRANSPARENT, INK);
+    fewer.setTextSize(22);
+    moreCopies.setTextSize(22);
+    LinearLayout stepper = new LinearLayout(this);
+    stepper.setBackground(shape(0xffE6ECEA, 28));
+    row.addView(stepper, new LinearLayout.LayoutParams(dp(146), -2));
+    if (getResources().getConfiguration().screenWidthDp >= 360
+        && getResources().getConfiguration().fontScale <= 1.1f) {
+      icon(print, R.drawable.ic_printer, Color.WHITE);
+      print.setPadding(dp(16), dp(8), dp(16), dp(8));
+    }
+    stepper.addView(fewer, new LinearLayout.LayoutParams(dp(48), dp(48)));
+    stepper.addView(copyCount, new LinearLayout.LayoutParams(0, dp(48), 1));
+    stepper.addView(moreCopies, new LinearLayout.LayoutParams(dp(48), dp(48)));
     LinearLayout.LayoutParams action = new LinearLayout.LayoutParams(0, -2, 2.4f);
-    action.leftMargin = dp(6);
+    action.leftMargin = dp(12);
     row.addView(print, action);
     add(row, 6);
     stop =
@@ -507,6 +667,7 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
             v -> {
               if (session.hasLink()) session.cancel();
             });
+    surface(stop, 0xffFFDAD6, 0xff8C1D18);
     add(stop, 6);
     column = content;
     text.addTextChangedListener(
@@ -545,6 +706,7 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
 
   @Override
   protected void onSaveInstanceState(Bundle out) {
+    out.putBoolean("alternate", alternate.isChecked());
     out.putBoolean("photo", showPhoto);
     out.putBoolean("label", showLabel);
     out.putInt("copies", copies);
@@ -636,7 +798,9 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
     proof = null;
     preview.edit(null, null, false);
     preview.show(null);
+    size.setCompoundDrawables(null, null, null, null);
     size.setText(caption);
+    size.setGravity(showPhoto && photo == null ? Gravity.CENTER : Gravity.START);
     update();
   }
 
@@ -658,6 +822,7 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
     revision++;
     rendering = true;
     pixels = null;
+    size.setCompoundDrawables(null, null, null, null);
     size.setText("Подготовка предпросмотра…");
     update();
     h.removeCallbacks(redraw);
@@ -687,12 +852,13 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
     pixels = Photo.hasInk(bits) ? bits : null;
     proof = Bitmap.createBitmap(Photo.preview(bits), Wire.WIDTH, rows, Bitmap.Config.ARGB_8888);
     preview.show(proof);
+    size.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+    size.setCompoundDrawablesRelativeWithIntrinsicBounds(
+        0, 0, pixels == null ? 0 : R.drawable.ic_expand, 0);
     size.setText(
         pixels == null
             ? "Пустой отпечаток. Выберите другой материал."
-            : showLabel
-                ? "Предпросмотр    ·    50 × 15 мм    ·    Увеличить"
-                : "Предпросмотр    ·    384 × " + rows + "    ·    Увеличить");
+            : showLabel ? "Предпросмотр   ·   50 × 15 мм" : "Предпросмотр   ·   384 × " + rows);
     update();
   }
 
@@ -720,6 +886,7 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
       return;
     }
     rendering = true;
+    size.setCompoundDrawables(null, null, null, null);
     size.setText("Подготовка предпросмотра…");
     update();
     h.postDelayed(typePreview, 45);
@@ -872,6 +1039,7 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
 
   public void state(String label, boolean up, boolean occupied) {
     status.setText(label);
+    status.setTextColor(up && label.startsWith("Готов") ? TEAL : GREY);
     connected = up;
     busy = occupied;
     update();

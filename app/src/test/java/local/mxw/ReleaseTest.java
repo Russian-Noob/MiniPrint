@@ -114,6 +114,7 @@ public class ReleaseTest {
       jobs.add(data);
       density = level;
       alternate = standard;
+      session.started();
       session.state("Sending", true, true);
     }
 
@@ -169,6 +170,16 @@ public class ReleaseTest {
       assertTrue(
           TypeTest.<TextView>get(restored, "status").getText().toString().contains("3 из 3"));
       for (byte[] copy : printer.jobs) assertArrayEquals(printer.jobs.get(0), copy);
+    }
+  }
+
+  @Test
+  public void compatibilitySurvivesRecreation() throws Exception {
+    try (ActivityController<MainActivity> c =
+        Robolectric.buildActivity(MainActivity.class).setup()) {
+      TypeTest.<android.widget.CheckBox>get(c.get(), "alternate").setChecked(true);
+      c.recreate();
+      assertTrue(TypeTest.<android.widget.CheckBox>get(c.get(), "alternate").isChecked());
     }
   }
 

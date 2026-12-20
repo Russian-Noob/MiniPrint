@@ -276,6 +276,62 @@ public class GattTest {
   }
 
   @Test
+  public void earlyCancelIsNotAnUnknownPrint() throws Exception {
+    session.cancel();
+    assertEquals(Collections.singletonList(161), radio.sent);
+    assertTrue(TypeTest.<String>get(session, "message").contains("Отменено до печати"));
+    assertFalse(new PrintSession(RuntimeEnvironment.getApplication()).showResult());
+  }
+
+  @Test
+  public void ackSurvivesDisconnectBeforeWriteCallback() throws Exception {
+    sendCopy();
+    reply(170, 0);
+    reply(170, 0);
+    link.onConnectionStateChange(gatt, 133, BluetoothProfile.STATE_DISCONNECTED);
+    waitMs(1000);
+    String message = TypeTest.get(session, "message");
+    assertTrue(message, message.contains("1 из 2"));
+    assertFalse(message.contains("неизвестен"));
+    assertEquals(6, radio.sent.size());
+  }
+
+  @Test
+  public void pauseIsBoundedEvenWithRepeatedNotifications() {
+    reply(161, 0, 0, 0, 95, 24, 0, 0, 0);
+    written(cmd);
+    written(cmd);
+    written(cmd);
+    reply(169, 0);
+    link.onCharacteristicChanged(gatt, rx, new byte[] {(byte) 0xaa, 1});
+    written(data);
+    waitMs(9900);
+    link.onCharacteristicChanged(gatt, rx, new byte[] {(byte) 0xaa, 1});
+    waitMs(4000);
+    assertTrue(session.printing());
+    waitMs(1100);
+    assertFalse(session.printing());
+    assertEquals(Arrays.asList(161, 162, 169, -480), radio.sent);
+  }
+
+  @Test
+  public void preferencesAndForget() throws Exception {
+    PrintSession fresh = new PrintSession(RuntimeEnvironment.getApplication());
+    fresh.setAutoStart(false);
+    fresh.setAutoRetry(false);
+    set(fresh, "candidate", "00:11:22:33:44:55");
+    fresh.state("Ready", true, false);
+    PrintSession saved = new PrintSession(RuntimeEnvironment.getApplication());
+    assertFalse(saved.autoStart());
+    assertFalse(saved.autoRetry());
+    assertNotNull(saved.savedPrinter());
+    saved.connect(l -> saved.closed("133", true));
+    assertFalse(saved.hasLink());
+    saved.forgetPrinter();
+    assertNull(fresh.savedPrinter());
+  }
+
+  @Test
   public void noAckNoRepeat() {
     sendCopy();
     written(cmd);

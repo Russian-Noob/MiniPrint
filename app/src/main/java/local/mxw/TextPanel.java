@@ -49,7 +49,7 @@ final class TextPanel extends LinearLayout {
     slot(values, size, 0);
     reset = owner.button("Сбросить", false, v -> apply(TextPrint.defaults(), true));
     reset.setTextSize(13);
-    reset.setBackgroundColor(Color.TRANSPARENT);
+    owner.surface(reset, Color.TRANSPARENT, TEAL);
     reset.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
     slot(values, reset, 94);
     LinearLayout stepper = row(0);
@@ -67,6 +67,7 @@ final class TextPanel extends LinearLayout {
     scale.setThumbTintList(android.content.res.ColorStateList.valueOf(TEAL));
     slot(stepper, minus, 48);
     slot(stepper, scale, 0);
+    scale.getLayoutParams().height = owner.dp(48);
     slot(stepper, plus, 48);
     scale.setOnSeekBarChangeListener(
         new SeekBar.OnSeekBarChangeListener() {
