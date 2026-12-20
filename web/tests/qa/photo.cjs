@@ -9,7 +9,9 @@ require('./common.cjs')('photo',async({p,log,mode,raster,set,sim,print})=>{
  for(const file of ['sample.jpg','sample.webp','sample.bmp','sample.gif','alpha.png','large.png','tiny.png','portrait.png','exif.jpg','wide.png','tall.png','white.png','bad.png','sample.png']){
   await load(file)
   const [c]=await raster(),jobs=await print()
-  log(file==='bad.png'||file==='white.png'?!jobs.length:jobs.length===1&&c.ink&&c.w===384&&c.h<=1024&&jobs[0][0]===c.h,file,c)
+  log(file==='bad.png'||file==='white.png'?!jobs.length:
+   jobs.length===Math.ceil(c.h/1024)&&c.ink&&c.w===384&&jobs.reduce((sum,j)=>sum+j[0],0)===c.h,file,c)
+  if(file==='tall.png')log(c.h>1024,'tall photo grows beyond one job')
  }
  const snap=async()=>(await raster())[0]
  const base=await snap()
@@ -26,6 +28,8 @@ require('./common.cjs')('photo',async({p,log,mode,raster,set,sim,print})=>{
  for(const h of [10,128]){await set('crop',h);log((await snap()).h===8*h,'crop '+h)}
  const saved=await snap();await mode(2);await mode(3)
  log((await snap()).hash===saved.hash,'retain edits')
+ await p.click('#fit')
+ log((await snap()).h===base.h,'restore full photo')
  await p.click('#expand');log(await p.locator('#full img').count()===1,'zoom preview');await p.keyboard.press('Escape')
  const download=p.waitForEvent('download');await p.click('#png');log((await download).suggestedFilename().endsWith('.png'),'PNG export')
 })

@@ -108,9 +108,10 @@ function text(){
  return mono(g)
 }
 function picture(){
- const h=+$('crop').value*8,g=canvas(h)
  if(!photo){valid=false;return canvas(120).canvas}
  const [w,t]=angle%2?[photo.height,photo.width]:[photo.width,photo.height]
+ const h=autoFrame?Math.min(8192,Math.ceil(384*t/w)):+$('crop').value*8
+ const g=canvas(h)
  const fit=autoFrame?Math.min:Math.max
  const k=fit(384/w,h/t)*$('zoom').value/100
  const bound=(x,m)=>m<=0?0:Math.min(m,Math.max(-m,x))
@@ -132,7 +133,10 @@ function render(){
   if(!busy)msg('На ленте нет чёрных точек. Проверьте содержимое.')
  }
  p.style.touchAction=mode===2?'none':'auto'
- $('measure').textContent=mode===3?pages.length+' стр. · 384 точки':mode===0?'50 × 15 мм':'384 × '+p.firstChild.height+' точек'
+ const rows=Array.from(p.children).reduce((sum,c)=>sum+c.height,0)
+ const length=(rows/8).toLocaleString('ru-RU',{maximumFractionDigits:1})
+ $('measure').textContent=mode===0?'50 × 15 мм':
+  !valid?'Нет данных для печати':(mode===3?pages.length+' стр. · ':'')+'384 × '+rows+' точек · ≈ '+length+' мм'
 }
 function select(i){
  mode=i
@@ -225,6 +229,7 @@ $('json').onchange=async e=>{
 let photoVersion=0,autoFrame=true
 function fitPhoto(){
  const ratio=angle%2?photo.width/photo.height:photo.height/photo.width
+ $('crop').max=Math.min(1024,Math.max(128,Math.ceil(48*ratio)))
  $('crop').value=Math.round(48*ratio)
  autoFrame=true
  dx=dy=0
@@ -249,6 +254,7 @@ $('photo').onchange=async e=>{
  }
 }
 $('rotate').onclick=()=>{if(photo){angle=(angle+1)%4;fitPhoto()}}
+$('fit').onclick=()=>{if(photo)fitPhoto()}
 const paper=$('paper')
 let drag
 paper.onpointerdown=e=>{
@@ -263,13 +269,48 @@ paper.onpointermove=e=>{
  render()
 }
 const cancelFile=document.createElement('button')
+let originals=[]
+function documentPage(img){
+ const src=document.createElement('canvas')
+ src.width=img.width;src.height=img.height
+ const ctx=src.getContext('2d',{willReadFrequently:true})
+ ctx.fillStyle='white';ctx.fillRect(0,0,img.width,img.height)
+ ctx.drawImage(img,0,0)
+ let x=0,y=0,w=src.width,h=src.height
+ if($('trim').checked){
+  const data=ctx.getImageData(0,0,w,h).data
+  let left=w,right=-1,top=h,bottom=-1
+  for(let i=0;i<data.length;i+=4){
+   if(data[i]>=250&&data[i+1]>=250&&data[i+2]>=250)continue
+   const col=(i/4)%w,row=Math.floor(i/4/w)
+   left=Math.min(left,col);right=Math.max(right,col)
+   top=Math.min(top,row);bottom=row
+  }
+  if(right>=0){
+   x=Math.max(0,left-6);y=Math.max(0,top-6)
+   w=Math.min(src.width,right+7)-x;h=Math.min(src.height,bottom+7)-y
+  }
+ }
+ // Removing side margins alone must not turn a short page into many jobs.
+ const rowLimit=Math.max(1024,Math.ceil(384*src.height/src.width))
+ const scale=Math.min(384/w,rowLimit/h)
+ const g=canvas(Math.ceil(h*scale))
+ g.imageSmoothingQuality='high'
+ g.drawImage(src,x,y,w,h,(384-w*scale)/2,0,w*scale,h*scale)
+ src.width=0
+ return mono(g,true)
+}
+$('trim').onchange=()=>{
+ pages=originals.map(documentPage)
+ render()
+}
 cancelFile.hidden=true
 cancelFile.textContent='Отменить загрузку'
 $('result').after(cancelFile)
 $('file').onchange=async e=>{
  const file=e.target.files[0]
  if(!file)return
- pages=[];render();e.target.disabled=true;$('result').textContent='Подготовка страниц…'
+ originals=[];pages=[];render();e.target.disabled=true;$('result').textContent='Подготовка страниц…'
  const controller=new AbortController(),{signal}=controller
  const timeout=setTimeout(()=>controller.abort(new DOMException('Таймаут','TimeoutError')),600000)
  cancelFile.hidden=false
@@ -288,12 +329,11 @@ $('file').onchange=async e=>{
   }
   const ready=await Promise.all(list.map(async url=>{
    const img=new Image();img.src=url;await img.decode()
-   const g=canvas(Math.round(384*img.height/img.width))
-   g.imageSmoothingQuality='high';g.drawImage(img,0,0,384,g.canvas.height)
-   return mono(g,true)
+   return img
   }))
   signal.throwIfAborted()
-  pages=ready
+  pages=ready.map(documentPage)
+  originals=ready
   $('result').textContent='Готово страниц — '+pages.length
  }catch(err){
   const reason=signal.reason||err
@@ -419,6 +459,11 @@ $('print').onclick=async()=>{
  }
  if(parts.length>1&&!confirm('Заданий на копию — '+parts.length+'. Между частями возможны разрывы. Продолжить?'))return
  busy=true;cancelled=false
+ let wake
+ navigator.wakeLock?.request('screen').then(lock=>{
+  if(busy&&!cancelled)wake=lock
+  else lock.release().catch(()=>{})
+ }).catch(()=>{})
  const bytesPerCopy=parts.reduce((sum,p)=>sum+p.length,0)
  let sent=0
  $('progress').value=0
@@ -444,5 +489,5 @@ $('print').onclick=async()=>{
  }catch(e){
   await link.stop().catch(()=>{})
   job('failed',cancelled?'Печать остановлена':'Ошибка печати',e.message+' · полных копий '+done+' из '+total+'. Проверьте ленту.')
- }finally{busy=false;$('print').querySelector('b').textContent='Печать'}
+ }finally{busy=false;wake?.release().catch(()=>{});$('print').querySelector('b').textContent='Печать'}
 }

@@ -14,6 +14,24 @@ export function raster(canvas){
  return bytes
 }
 export class Printer{
+ async write(characteristic,bytes){
+  let timer
+  const timeout=new Promise((_,reject)=>{
+   timer=setTimeout(()=>{
+    reject(Error('Bluetooth не завершил запись. Проверьте соединение и ленту.'))
+    this.device?.gatt.disconnect()
+   },7000)
+  })
+  try{await Promise.race([characteristic.writeValueWithoutResponse(bytes),timeout])}
+  finally{clearTimeout(timer)}
+ }
+ async waitReady(){
+  while(this.pause&&!this.error){
+   if(Date.now()-this.pause>15000)throw Error('Принтер не возобновил передачу')
+   await sleep(50)
+  }
+  if(this.error)throw this.error
+ }
  async open(device,lost){
   this.device=device
   device.ongattserverdisconnected=()=>{
@@ -62,7 +80,7 @@ export class Printer{
    timer=setTimeout(()=>this.fail('Нет подтверждения от MXW01'),reply===170?30000:8000)
   })
   try{
-   await Promise.all([response,this.cmd.writeValueWithoutResponse(command(op,data))])
+   await Promise.all([response,this.write(this.cmd,command(op,data))])
    if(this.error)throw this.error
   }finally{clearTimeout(timer);this.pending=null}
  }
@@ -71,28 +89,30 @@ export class Printer{
   await this.ask(161,[0])
  }
  async send(bytes,density,onSent){
-  await this.check()
   const h=bytes.length/48
-  await this.cmd.writeValueWithoutResponse(command(162,[density]))
+  if(!Number.isInteger(h)||h<1||h>1024)throw Error('Неверная высота растра')
+  await this.check()
+  await this.write(this.cmd,command(162,[density]))
   await sleep(50)
   if(this.error)throw this.error
   await this.ask(169,[h&255,h>>8,48,0])
-  for(let i=0;i<bytes.length;i+=20){
-   while(this.pause&&!this.error){
-    if(Date.now()-this.pause>15000)throw Error('Принтер не возобновил передачу')
-    await sleep(50)
+  // Web Bluetooth doesn't expose MTU. Keep 20-byte writes, pace five rows
+  // at a time and check printer flow control before each individual write.
+  for(let start=0;start<bytes.length;start+=240){
+   const end=Math.min(start+240,bytes.length)
+   for(let i=start;i<end;i+=20){
+    await this.waitReady()
+    await this.write(this.data,bytes.subarray(i,Math.min(i+20,end)))
    }
-   if(this.error)throw this.error
-   await this.data.writeValueWithoutResponse(bytes.subarray(i,i+20))
-   onSent?.(Math.min(i+20,bytes.length))
+   onSent?.(end)
    await sleep(30)
   }
-  if(this.error)throw this.error
+  await this.waitReady()
   await this.ask(173,[0],170)
   await sleep(350)
  }
  async stop(){
   this.fail('Остановлено')
-  if(this.device?.gatt.connected)await this.cmd.writeValueWithoutResponse(command(172,[0]))
+  if(this.device?.gatt.connected)await this.write(this.cmd,command(172,[0]))
  }
 }
