@@ -117,7 +117,7 @@ function picture(){
 }
 function render(){
  valid=true
- if(!busy)msg('')
+ if(!busy){msg('');$('job').hidden=true}
  $('points').textContent=sizes[mode]
  $('power').textContent=$('density').value
  const p=$('paper')
@@ -346,9 +346,20 @@ if($('auto').checked&&localStorage.device&&navigator.bluetooth?.getDevices){
   if(d&&!printer)connect(d,1)
  }).catch(()=>msg('Выберите принтер вручную'))
 }
+function job(state,title,detail){
+ const initial=$('job').hidden
+ $('job').hidden=false
+ $('job').className=state
+ $('jobTitle').textContent=title
+ $('jobDetail').textContent=detail
+ $('progress').hidden=state!=='printing'
+ if(initial)$('print').scrollIntoView({block:'nearest'})
+}
 $('print').onclick=async()=>{
  if(busy){
+  if(cancelled)return
   cancelled=true
+  job('printing','Остановка…','Ожидаем ответ принтера')
   await printer?.stop().catch(()=>{})
   return
  }
@@ -363,17 +374,30 @@ $('print').onclick=async()=>{
  }
  if(parts.length>1&&!confirm('Заданий на копию — '+parts.length+'. Между частями возможны разрывы. Продолжить?'))return
  busy=true;cancelled=false
+ const bytesPerCopy=parts.reduce((sum,p)=>sum+p.length,0)
+ let sent=0
+ $('progress').value=0
  $('print').querySelector('b').textContent='Остановить'
  let done=0
  try{
   for(;done<total;done++)for(const [i,part] of parts.entries()){
    if(cancelled||printer!==link)throw Error('Печать прервана')
-   msg('Копия '+(done+1)+' из '+total+' · часть '+(i+1)+' из '+parts.length)
-   await link.send(part,density)
+   const detail='Копия '+(done+1)+' из '+total+(parts.length>1?' · часть '+(i+1)+' из '+parts.length:'')
+   job('printing','Идёт печать',detail+' · Проверка MXW01')
+   let last=-1
+   await link.send(part,density,count=>{
+    if(cancelled)return
+    const percent=Math.floor(100*(sent+count)/(total*bytesPerCopy))
+    if(last===percent&&count!==part.length)return
+    last=percent
+    $('progress').value=percent
+    $('jobDetail').textContent=detail+(count===part.length?' · Ждём подтверждения MXW01':' · Передано '+percent+'%')
+   })
+   sent+=part.length
   }
-  msg('MXW01 подтвердил печать · '+done+' из '+total)
+  job('complete','Печать завершена','MXW01 подтвердил '+done+' из '+total)
  }catch(e){
   await link.stop().catch(()=>{})
-  msg(e.message+' · полных копий '+done+' из '+total+'. Проверьте ленту.')
+  job('failed',cancelled?'Печать остановлена':'Ошибка печати',e.message+' · полных копий '+done+' из '+total+'. Проверьте ленту.')
  }finally{busy=false;$('print').querySelector('b').textContent='Печать'}
 }

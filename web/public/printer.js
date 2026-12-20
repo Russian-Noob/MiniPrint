@@ -70,7 +70,7 @@ export class Printer{
   this.error=null;this.pause=0
   await this.ask(161,[0])
  }
- async send(bytes,density){
+ async send(bytes,density,onSent){
   await this.check()
   const h=bytes.length/48
   await this.cmd.writeValueWithoutResponse(command(162,[density]))
@@ -84,6 +84,7 @@ export class Printer{
    }
    if(this.error)throw this.error
    await this.data.writeValueWithoutResponse(bytes.subarray(i,i+20))
+   onSent?.(Math.min(i+20,bytes.length))
    await sleep(30)
   }
   if(this.error)throw this.error

@@ -24,6 +24,10 @@
 <div id="stage"><div class="printer"><em>MiniPrint</em></div><div id="paper"></div><small id="measure"></small></div>
 <div class="row"><strong>Плотность</strong><input id="density" type="range" min="50" max="100" value="100"><output id="power">100</output></div>
 <div class="row"><strong>Копии</strong><span></span><button id="minus">−</button><output id="copies">1</output><button id="plus">+</button></div>
+<div id="job" hidden>
+<div role="status" id="jobTitle"></div><div id="jobDetail"></div>
+<progress id="progress" max="100" value="0" aria-label="Передано данных"></progress>
+</div>
 <p role="status" id="message"></p><button id="print"><i>Printer</i><b>Печать</b></button>
 <div class="row"><button id="png"><i>Download</i>Сохранить PNG</button><button id="system">Печать через ОС</button></div>
 <p id="support">Прямое подключение MXW01 — в Chrome на Android, Windows, macOS и ChromeOS. Для других принтеров используйте печать через ОС.</p></section>
