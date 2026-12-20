@@ -5,8 +5,31 @@ async function convert(bytes,name,progress){
  const {WorkerBrowserConverter,createWasmPaths}=await import('./vendor/browser.js')
  if(!office){
   progress('Загрузка LibreOffice…')
-  office=new WorkerBrowserConverter({...createWasmPaths(path('')),browserWorkerJs:path('browser.worker.global.js')})
-  try{await office.initialize()}catch(e){office=null;throw e}
+  const paths=createWasmPaths(path(''))
+  const urls=[]
+  let loaded=0
+  try{
+   // Start the worker's initialization timeout only after both large downloads.
+   for(const key of ['sofficeWasm','sofficeData']){
+    const response=await fetch(paths[key])
+    if(!response.ok)throw Error('LibreOffice '+response.status)
+    const stream=response.body.pipeThrough(new TransformStream({
+     transform(chunk,controller){
+      loaded+=chunk.byteLength
+      progress('Загрузка LibreOffice · '+Math.floor(loaded/1e6)+' из 247 МБ')
+      controller.enqueue(chunk)
+     }
+    }))
+    const type=key==='sofficeWasm'?'application/wasm':'application/octet-stream'
+    const blob=await new Response(stream,{headers:{'Content-Type':type}}).blob()
+    paths[key]=URL.createObjectURL(blob)
+    urls.push(paths[key])
+   }
+   progress('Запуск LibreOffice…')
+   office=new WorkerBrowserConverter({...paths,browserWorkerJs:path('browser.worker.global.js')})
+   await office.initialize()
+  }catch(e){office=null;throw e}
+  finally{urls.forEach(url=>URL.revokeObjectURL(url))}
  }
  progress('Подготовка печатных страниц…')
  return (await office.convert(bytes,{outputFormat:'pdf'},name)).data
