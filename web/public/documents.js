@@ -1,9 +1,26 @@
 const path=name=>new URL('./vendor/'+name,import.meta.url).href
-let office
-async function convert(bytes,name,progress){
+let office,assets
+function resetOffice(){
+ // A stuck conversion cannot process the library's graceful destroy message.
+ office?.worker?.terminate()
+ office=null
+}
+async function bounded(run,signal,ms){
+ signal.throwIfAborted()
+ let timer,abort
+ const stop=new Promise((_,reject)=>{
+  abort=()=>reject(signal.reason)
+  signal.addEventListener('abort',abort,{once:true})
+  timer=setTimeout(()=>reject(new DOMException('Время ожидания истекло','TimeoutError')),ms)
+ })
+ try{return await Promise.race([run(),stop])}
+ finally{clearTimeout(timer);signal.removeEventListener('abort',abort)}
+}
+async function convert(bytes,name,progress,signal){
+ if(bytes[0]!==80||bytes[1]!==75)throw Error('Неверный формат Office')
  if(!crossOriginIsolated)throw Error('SharedArrayBuffer недоступен')
  const {WorkerBrowserConverter,createWasmPaths}=await import('./vendor/browser.js')
- if(!office){
+ if(!assets){
   progress('Загрузка LibreOffice…')
   const paths=createWasmPaths(path(''))
   const urls=[]
@@ -11,7 +28,7 @@ async function convert(bytes,name,progress){
   try{
    // Start the worker's initialization timeout only after both large downloads.
    for(const key of ['sofficeWasm','sofficeData']){
-    const response=await fetch(paths[key])
+    const response=await fetch(paths[key],{signal})
     if(!response.ok)throw Error('LibreOffice '+response.status)
     const stream=response.body.pipeThrough(new TransformStream({
      transform(chunk,controller){
@@ -25,22 +42,37 @@ async function convert(bytes,name,progress){
     paths[key]=URL.createObjectURL(blob)
     urls.push(paths[key])
    }
-   progress('Запуск LibreOffice…')
-   office=new WorkerBrowserConverter({...paths,browserWorkerJs:path('browser.worker.global.js')})
-   await office.initialize()
-  }catch(e){office=null;throw e}
-  finally{urls.forEach(url=>URL.revokeObjectURL(url))}
+   assets=paths
+  }catch(e){urls.forEach(url=>URL.revokeObjectURL(url));throw e}
  }
- progress('Подготовка печатных страниц…')
- return (await office.convert(bytes,{outputFormat:'pdf'},name)).data
+ for(let attempt=0;attempt<2;attempt++){
+  try{
+   signal.throwIfAborted()
+   if(!office){
+    progress(attempt?'Повторный запуск LibreOffice…':'Запуск LibreOffice…')
+    office=new WorkerBrowserConverter({...assets,browserWorkerJs:path('browser.worker.global.js')})
+    await bounded(()=>office.initialize(),signal,30000)
+   }
+   progress('Подготовка печатных страниц…')
+   const result=await bounded(()=>office.convert(bytes.slice(),{outputFormat:'pdf'},name),signal,attempt?60000:30000)
+   return result.data
+  }catch(e){
+   resetOffice()
+   if(signal.aborted||attempt||e.name!=='TimeoutError')throw e
+  }
+ }
 }
-export async function readPages(file,ext,progress){
+export async function readPages(file,ext,progress,signal){
  let data=new Uint8Array(await file.arrayBuffer())
- if(ext!=='pdf')data=await convert(data,file.name,progress)
+ if(ext!=='pdf')data=await convert(data,file.name,progress,signal)
+ signal.throwIfAborted()
  const pdf=await import('./vendor/pdf.min.mjs')
  pdf.GlobalWorkerOptions.workerSrc=path('pdf.worker.min.mjs')
  const task=pdf.getDocument({data,isEvalSupported:false,useSystemFonts:true,standardFontDataUrl:path('standard_fonts/'),cMapUrl:path('cmaps/'),cMapPacked:true,wasmUrl:path('wasm/')})
+ const cancel=()=>task.destroy().catch(()=>{})
+ signal.addEventListener('abort',cancel,{once:true})
  try{
+  signal.throwIfAborted()
   const doc=await task.promise
   if(doc.numPages>40)throw Error('Слишком много страниц')
   const pages=[]
@@ -55,5 +87,8 @@ export async function readPages(file,ext,progress){
    pages.push(c.toDataURL());page.cleanup()
   }
   return pages
- }finally{await task.destroy()}
+ }finally{
+  signal.removeEventListener('abort',cancel)
+  if(!signal.aborted)await task.destroy()
+ }
 }

@@ -16,12 +16,14 @@ function canvas(h){
  g.fillStyle='white';g.fillRect(0,0,384,h);g.fillStyle='black'
  return g
 }
-function mono(g,dither=false){
+function mono(g,dither=false,brightness=0){
  const a=g.getImageData(0,0,384,g.canvas.height), b=a.data
  const v=new Float32Array(b.length/4)
- for(let i=0;i<v.length;i++)v[i]=.299*b[i*4]+.587*b[i*4+1]+.114*b[i*4+2]+(mode===2?+$('light').value:0)
+ for(let i=0;i<v.length;i++)v[i]=.299*b[i*4]+.587*b[i*4+1]+.114*b[i*4+2]+brightness
+ let ink=false
  for(let i=0;i<v.length;i++){
   const p=v[i]<128?0:255
+  if(!p)ink=true
   b[i*4]=b[i*4+1]=b[i*4+2]=p
   if(dither){
    const e=(Math.min(255,Math.max(0,v[i]))-p)/16
@@ -31,6 +33,7 @@ function mono(g,dither=false){
   }
  }
  g.putImageData(a,0,0)
+ g.canvas.hasInk=ink
  return g.canvas
 }
 function wrap(g,s){
@@ -108,12 +111,13 @@ function picture(){
  const h=+$('crop').value*8,g=canvas(h)
  if(!photo){valid=false;return canvas(120).canvas}
  const [w,t]=angle%2?[photo.height,photo.width]:[photo.width,photo.height]
- const k=Math.max(384/w,h/t)*$('zoom').value/100
- const bound=(x,m)=>Math.min(m,Math.max(-m,x))
+ const fit=autoFrame?Math.min:Math.max
+ const k=fit(384/w,h/t)*$('zoom').value/100
+ const bound=(x,m)=>m<=0?0:Math.min(m,Math.max(-m,x))
  dx=bound(dx,(w*k-384)/2);dy=bound(dy,(t*k-h)/2)
  g.translate(192+dx,h/2+dy);g.rotate(angle*Math.PI/2);g.scale(k,k)
  g.drawImage(photo,-photo.width/2,-photo.height/2)
- return mono(g,true)
+ return mono(g,true,+$('light').value)
 }
 function render(){
  valid=true
@@ -123,6 +127,10 @@ function render(){
  const p=$('paper')
  if(mode===3&&!pages.length)valid=false
  p.replaceChildren(...(mode===3?pages:[ [label,text,picture][mode]() ]))
+ if(valid&&!Array.from(p.children).some(c=>c.hasInk)){
+  valid=false
+  if(!busy)msg('На ленте нет чёрных точек. Проверьте содержимое.')
+ }
  p.style.touchAction=mode===2?'none':'auto'
  $('measure').textContent=mode===3?pages.length+' стр. · 384 точки':mode===0?'50 × 15 мм':'384 × '+p.firstChild.height+' точек'
 }
@@ -214,14 +222,33 @@ $('json').onchange=async e=>{
  }catch{msg('Не удалось импортировать шаблоны.')}
  finally{e.target.value=''}
 }
-$('photo').onchange=async e=>{
- try{
-  photo=await createImageBitmap(e.target.files[0])
-  dx=dy=angle=0;$('zoom').value=100;$('light').value=0
-  $('crop').value=Math.round(48*photo.height/photo.width);render()
- }catch{photo=null;render();msg('Не удалось открыть фото')}
+let photoVersion=0,autoFrame=true
+function fitPhoto(){
+ const ratio=angle%2?photo.width/photo.height:photo.height/photo.width
+ $('crop').value=Math.round(48*ratio)
+ autoFrame=true
+ dx=dy=0
+ $('zoom').value=100
+ render()
 }
-$('rotate').onclick=()=>{angle++;dx=dy=0;render()}
+$('crop').oninput=()=>autoFrame=false
+$('photo').onchange=async e=>{
+ const version=++photoVersion,file=e.target.files[0]
+ photo?.close()
+ photo=null
+ render()
+ if(!file)return
+ try{
+  const image=await createImageBitmap(file)
+  if(version!==photoVersion){image.close();return}
+  photo=image
+  angle=0;$('light').value=0
+  fitPhoto()
+ }catch{
+  if(version===photoVersion){photo=null;render();if(mode===2)msg('Не удалось открыть фото')}
+ }
+}
+$('rotate').onclick=()=>{if(photo){angle=(angle+1)%4;fitPhoto()}}
 const paper=$('paper')
 let drag
 paper.onpointerdown=e=>{
@@ -235,31 +262,49 @@ paper.onpointermove=e=>{
  dy=drag[3]+(e.clientY-drag[1])*384/paper.clientWidth
  render()
 }
+const cancelFile=document.createElement('button')
+cancelFile.hidden=true
+cancelFile.textContent='Отменить загрузку'
+$('result').after(cancelFile)
 $('file').onchange=async e=>{
  const file=e.target.files[0]
  if(!file)return
  pages=[];render();e.target.disabled=true;$('result').textContent='Подготовка страниц…'
+ const controller=new AbortController(),{signal}=controller
+ const timeout=setTimeout(()=>controller.abort(new DOMException('Таймаут','TimeoutError')),600000)
+ cancelFile.hidden=false
+ cancelFile.onclick=()=>controller.abort()
  try{
   const ext=file.name.split('.').pop().toLowerCase()
   if(!['docx','xlsx','pdf'].includes(ext)||file.size>2e7)throw Error()
   let list
   if(hosted){
    const {readPages}=await import('./documents.js')
-   list=await readPages(file,ext,t=>$('result').textContent=t)
+   list=await readPages(file,ext,t=>$('result').textContent=t,signal)
   }else{
-   const r=await fetch('./convert/'+ext,{method:'POST',headers:{'X-MiniPrint':'1'},body:file})
+   const r=await fetch('./convert/'+ext,{method:'POST',headers:{'X-MiniPrint':'1'},body:file,signal})
    if(!r.ok)throw Error()
    list=await r.json()
   }
-  pages=await Promise.all(list.map(async url=>{
+  const ready=await Promise.all(list.map(async url=>{
    const img=new Image();img.src=url;await img.decode()
    const g=canvas(Math.round(384*img.height/img.width))
    g.imageSmoothingQuality='high';g.drawImage(img,0,0,384,g.canvas.height)
    return mono(g,true)
   }))
+  signal.throwIfAborted()
+  pages=ready
   $('result').textContent='Готово страниц — '+pages.length
- }catch(err){console.error(err);$('result').textContent=hosted?'Не удалось открыть документ. Проверьте размер и формат. Для Word и Excel попробуйте сохранить файл в PDF и открыть его здесь.':'Ошибка обработки. Проверьте формат, размер файла и доступность конвертера на ПК.'}
- finally{e.target.disabled=false;e.target.value='';render()}
+ }catch(err){
+  const reason=signal.reason||err
+  $('result').textContent=reason.name==='AbortError'?'Загрузка отменена':
+   reason.name==='TimeoutError'?'Обработка заняла слишком много времени. Попробуйте PDF.':
+   !navigator.onLine?'Модуль недоступен без сети. Откройте сайт онлайн и дождитесь загрузки.':
+   hosted?'Не удалось открыть документ. Проверьте размер и формат. Для Word и Excel попробуйте сохранить файл в PDF и открыть его здесь.':'Ошибка обработки. Проверьте формат, размер файла и доступность конвертера на ПК.'
+ }finally{
+  clearTimeout(timeout);cancelFile.hidden=true;cancelFile.onclick=null
+  e.target.disabled=false;e.target.value='';render()
+ }
 }
 $('expand').onclick=()=>{
  $('full').querySelector('div').replaceChildren(...Array.from(paper.children,c=>{

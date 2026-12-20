@@ -2,6 +2,7 @@
 from pathlib import Path
 import base64
 import hashlib
+import json
 import shutil
 import subprocess
 import tarfile
@@ -39,6 +40,33 @@ unpack('pdfjs.tgz', 'pdfjs-dist/-/pdfjs-dist-5.6.205.tgz',
        'tlUj+2IDa7G1SbvBNN74UHRLJybZDWYom+k6p5KIZl7huBvsA4APi6mKL+zCxd3tLjN5hOOEE9Tv7VdzO88pfg==',
        lambda name: name in ['build/pdf.min.mjs','build/pdf.worker.min.mjs','LICENSE']
        or name.startswith(('cmaps/', 'standard_fonts/', 'wasm/')))
+# Use Emscripten's postMessage mailbox path and preallocate the worker pool.
+# Fail the build rather than silently dropping the workaround on a dependency update.
+def patch_runtime(filename, replacements):
+    script = vendor / filename
+    source = script.read_text(encoding='utf-8')
+    for before, after in replacements:
+        if source.count(before) != 1:
+            raise ValueError(f'Unexpected runtime in {filename}: {before}')
+        source = source.replace(before, after)
+    script.write_text(source, encoding='utf-8')
+
+patch_runtime('soffice.js', [
+    ('pthreadPoolSize=4', 'pthreadPoolSize=8'),
+    ('typeof Atomics.waitAsync==="function"', 'false'),
+])
+patch_runtime('browser.worker.global.js', [
+    ('self.Module={mainScriptUrlOrBlob:',
+     'self.Module={preRun:[()=>Object.assign(self.Module.ENV||{},'
+     '{MAX_CONCURRENCY:"1",VCL_NO_THREAD_IMPORT:"1",VCL_NO_THREAD_SCALE:"1",'
+     'SC_NO_THREADED_CALCULATION:"1",SV_APP_CPUTHREADS:"1"})],mainScriptUrlOrBlob:'),
+])
 sw = out / 'sw.js'
 revision = hashlib.sha256(b''.join(p.read_bytes() for p in sorted((root/'web/public').iterdir()) if p.is_file()))
-sw.write_text(sw.read_text().replace('miniprint-site-v2','miniprint-site-'+revision.hexdigest()[:12]))
+revision.update(Path(__file__).read_bytes())
+pdf_assets = ['documents.js', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs']
+for folder in ['standard_fonts', 'wasm']:
+    pdf_assets.extend(p.relative_to(out).as_posix() for p in sorted((vendor/folder).iterdir())
+                      if not p.name.startswith('LICENSE'))
+sw.write_text(sw.read_text().replace('miniprint-site-v2','miniprint-site-'+revision.hexdigest()[:12])
+              .replace('const pdfAssets=[]', 'const pdfAssets='+json.dumps(pdf_assets)))
