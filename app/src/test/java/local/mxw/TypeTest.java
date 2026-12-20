@@ -210,6 +210,7 @@ public class TypeTest {
       for (int i = 0; i < 3; i++)
         assertEquals(LabelPrint.EXAMPLE[i], fields[i].getText().toString());
       byte[] data = get(a, "pixels");
+      assertArrayEquals(new LabelPrint(LabelPrint.EXAMPLE, 40, false).render().bits, data);
       System.out.println("Example gaps=" + Arrays.toString(measureLabel(data)));
       Bitmap proof = get(a, "proof");
       int[] p = new int[384 * 120];
@@ -253,11 +254,12 @@ public class TypeTest {
 
   @Test
   public void labelVariations() {
-    for (int n = 16; n <= 36; n++)
+    for (int n = 16; n <= LabelPrint.MAX; n++)
       for (boolean b : new boolean[] {true, false}) {
         LabelPrint test = new LabelPrint(LabelPrint.EXAMPLE, n, b);
         int[] gaps = measureLabel(test.render().bits);
-        if (!b && n >= 24 && n <= 32) System.out.println(n + "px " + Arrays.toString(gaps));
+        if (!b && n >= 24 && n <= LabelPrint.MAX)
+          System.out.println(n + "px " + Arrays.toString(gaps));
       }
   }
 
@@ -301,6 +303,7 @@ public class TypeTest {
       LabelPanel panel = get(a, "labelPanel");
       EditText[] fields = get(panel, "lines");
       TypeTest.<Button>get(panel, "example").performClick();
+      TypeTest.<SeekBar>get(panel, "scale").setProgress(28 - LabelPrint.MIN);
       settle(a);
       fields[1].setText(name);
       settle(a);

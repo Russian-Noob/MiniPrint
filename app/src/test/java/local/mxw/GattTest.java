@@ -32,6 +32,109 @@ public class GattTest {
     protected void close() {}
   }
 
+  @Implements(BluetoothDevice.class)
+  public static class RestartingDevice extends org.robolectric.shadows.ShadowBluetoothDevice {
+    int attempts;
+    static boolean available;
+
+    @Implementation
+    protected BluetoothGatt connectGatt(
+        android.content.Context context,
+        boolean auto,
+        BluetoothGattCallback callback,
+        int transport) {
+      attempts++;
+      return available ? Shadow.newInstanceOf(BluetoothGatt.class) : null;
+    }
+  }
+
+  @Test
+  @Config(shadows = {RestartingDevice.class, Radio.class})
+  public void bluetoothRestartDoesNotEndRetriesOnNullGatt() {
+    android.app.Application app = RuntimeEnvironment.getApplication();
+    Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.BLUETOOTH_CONNECT);
+    RestartingDevice.available = false;
+    BluetoothDevice device = Shadow.newInstanceOf(BluetoothDevice.class);
+    RestartingDevice restart = Shadow.extract(device);
+    PrintSession fresh = new PrintSession(app);
+    fresh.connect(app, device);
+    assertTrue(fresh.hasLink());
+    waitMs(3000);
+    assertEquals(3, restart.attempts);
+    waitMs(4000);
+    assertEquals(4, restart.attempts);
+    assertFalse(fresh.hasLink());
+  }
+
+  @Test
+  @Config(shadows = {RestartingDevice.class, Radio.class})
+  public void startupOnlyUsesLastConfirmedPrinter() throws Exception {
+    android.app.Application app = RuntimeEnvironment.getApplication();
+    Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.BLUETOOTH_CONNECT);
+    BluetoothAdapter adapter = app.getSystemService(BluetoothManager.class).getAdapter();
+    Shadows.shadowOf(adapter).setEnabled(true);
+    BluetoothDevice first = adapter.getRemoteDevice("00:11:22:33:44:55");
+    BluetoothDevice other = adapter.getRemoteDevice("00:11:22:33:44:66");
+    RestartingDevice.available = true;
+    PrintSession initial = new PrintSession(app);
+    initial.connectLast(app);
+    assertFalse(initial.hasLink());
+    initial.connect(app, first);
+    Link firstLink = checkStatus(initial);
+    PrintSession empty = new PrintSession(app);
+    empty.connectLast(app);
+    assertFalse(empty.hasLink());
+    confirmStatus(firstLink);
+    initial.disconnectManually();
+    initial.connectLast(app);
+    assertFalse(initial.hasLink());
+    initial.connect(app, other);
+    initial.disconnect("Unavailable");
+
+    try (org.robolectric.android.controller.ActivityController<MainActivity> controller =
+        Robolectric.buildActivity(MainActivity.class).setup()) {
+      PrintSession resumed = TypeTest.get(controller.get(), "session");
+      assertTrue(resumed.hasLink());
+      assertEquals(first.getAddress(), TypeTest.<String>get(resumed, "candidate"));
+      assertFalse(resumed.printing());
+      assertNull(TypeTest.get(controller.get(), "current"));
+      Link restoredLink = checkStatus(resumed);
+      confirmStatus(restoredLink);
+      assertTrue(TypeTest.<Boolean>get(resumed, "connected"));
+      assertFalse(resumed.printing());
+      controller.pause().stop().restart().start().resume();
+      assertTrue(resumed.hasLink());
+      resumed.disconnectManually();
+      controller.pause().stop().restart().start().resume();
+      assertFalse(resumed.hasLink());
+    }
+    Shadows.shadowOf(adapter).setEnabled(false);
+    PrintSession disabled = new PrintSession(app);
+    disabled.connectLast(app);
+    assertFalse(disabled.hasLink());
+    Shadows.shadowOf(adapter).setEnabled(true);
+    Shadows.shadowOf(app).denyPermissions(android.Manifest.permission.BLUETOOTH_CONNECT);
+    disabled.connectLast(app);
+    assertFalse(disabled.hasLink());
+  }
+
+  private Link checkStatus(PrintSession current) throws Exception {
+    Link active = TypeTest.get(current, "transport");
+    set(active, "cmd", cmd);
+    set(active, "ready", true);
+    active.run(null, false);
+    return active;
+  }
+
+  private void confirmStatus(Link active) throws Exception {
+    BluetoothGatt channel = TypeTest.get(active, "g");
+    active.onCharacteristicWrite(channel, cmd, 0);
+    active.onCharacteristicChanged(channel, rx, Wire.command(161, 0, 0, 0, 95, 24, 0, 0, 0));
+    waitMs(100);
+    Radio startup = Shadow.extract(channel);
+    assertEquals(Collections.singletonList(161), startup.sent);
+  }
+
   private PrintSession session;
   private Link link;
   private BluetoothGatt gatt;
@@ -88,6 +191,67 @@ public class GattTest {
     link.onCharacteristicChanged(gatt, rx, new byte[] {(byte) 0xaa, 0});
     waitMs(5);
     written(data);
+  }
+
+  @Test
+  public void transient133ReopensOnceAndIgnoresOldCallbacks() throws Exception {
+    sendCopy();
+    List<Link> opened = new ArrayList<>();
+    set(session, "opener", (PrintSession.Opener) opened::add);
+    link.onConnectionStateChange(gatt, 133, BluetoothProfile.STATE_DISCONNECTED);
+    waitMs(999);
+    assertTrue(opened.isEmpty());
+    assertFalse(session.printing());
+    assertTrue(session.hasLink());
+    waitMs(1);
+    assertEquals(1, opened.size());
+    assertNotSame(link, opened.get(0));
+    session.state("Ready", true, false);
+    assertTrue(TypeTest.<String>get(session, "message").contains("неизвестен"));
+    reply(170, 0);
+    link.onConnectionStateChange(gatt, 133, BluetoothProfile.STATE_DISCONNECTED);
+    waitMs(11000);
+    assertEquals(1, opened.size());
+    assertEquals(6, radio.sent.size());
+    assertFalse(session.printing());
+    assertEquals(0, (int) TypeTest.<Integer>get(session, "retries"));
+  }
+
+  @Test
+  public void retryBudgetAndBackoff() {
+    PrintSession fresh = new PrintSession(RuntimeEnvironment.getApplication());
+    List<Link> opened = new ArrayList<>();
+    fresh.connect(
+        attempt -> {
+          opened.add(attempt);
+          fresh.closed("133", true);
+        });
+    for (int i = 0; i < 3; i++) {
+      waitMs((1000 << i) - 1);
+      assertEquals(i + 1, opened.size());
+      waitMs(1);
+      assertEquals(i + 2, opened.size());
+    }
+    waitMs(30000);
+    assertEquals(4, opened.size());
+    assertFalse(fresh.hasLink());
+  }
+
+  @Test
+  public void manualStopCancelsReconnect() {
+    PrintSession fresh = new PrintSession(RuntimeEnvironment.getApplication());
+    List<Link> opened = new ArrayList<>();
+    fresh.connect(opened::add);
+    fresh.closed("133", true);
+    fresh.disconnect("Stop");
+    waitMs(8000);
+    assertEquals(1, opened.size());
+    assertFalse(fresh.hasLink());
+    fresh.connect(opened::add);
+    opened.get(1).close("No permission");
+    waitMs(8000);
+    assertEquals(2, opened.size());
+    assertFalse(fresh.hasLink());
   }
 
   @Test

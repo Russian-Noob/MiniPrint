@@ -119,7 +119,7 @@ public class ReleaseTest {
 
     public void close(String reason) {
       closed = true;
-      session.closed(reason);
+      session.closed(reason, false);
     }
 
     public void cancel() {

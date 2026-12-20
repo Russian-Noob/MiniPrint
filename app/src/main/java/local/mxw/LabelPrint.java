@@ -8,7 +8,7 @@ import java.util.Locale;
 /** 50 x 15 mm stock. At 203 dpi the head covers 384 dots of the nominal 400. */
 final class LabelPrint {
   static final int HEIGHT = 120, WIDTH = Wire.WIDTH, PAD = 8;
-  static final int DEFAULT = 28, MIN = 16, MAX = 36, SMALLEST = 13, INK_HEIGHT = 32;
+  static final int DEFAULT = 40, MIN = 16, MAX = 40, SMALLEST = 13, INK_HEIGHT = 32;
   static final String[] EXAMPLE = {"18.08.2026", "Лосось", "20"};
   final String[] lines;
   final int size;
@@ -127,7 +127,7 @@ final class LabelPrint {
   }
 
   private boolean flowTitle(String value, Strip[] rows, Bitmap scratch, Canvas c, Paint pen) {
-    Locale ru = new Locale("ru");
+    Locale ru = Locale.forLanguageTag("ru");
     BreakIterator words = BreakIterator.getLineInstance(ru);
     BreakIterator letters = BreakIterator.getCharacterInstance(ru);
     words.setText(value);

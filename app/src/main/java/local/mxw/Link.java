@@ -22,7 +22,7 @@ final class Link extends BluetoothGattCallback implements Transport {
 
     void state(String label, boolean connected, boolean busy);
 
-    void closed(String reason);
+    void closed(String reason, boolean retryable);
 
     void printed();
   }
@@ -45,7 +45,7 @@ final class Link extends BluetoothGattCallback implements Transport {
   private UUID pending;
   private String lastStatus = "";
   private Wire.Job job;
-  private final Runnable timeout = () -> close("Тайм-аут. Проверьте принтер перед повтором");
+  private final Runnable timeout = () -> finish("Тайм-аут. Проверьте принтер перед повтором", true);
   private final Runnable step = this::advance;
 
   Link(Ui ui) {
@@ -86,11 +86,15 @@ final class Link extends BluetoothGattCallback implements Transport {
     guarded(
         () -> {
           g = d.connectGatt(c, false, this, BluetoothDevice.TRANSPORT_LE);
-          if (g == null) close("Не удалось открыть GATT");
+          if (g == null) finish("Не удалось открыть GATT", true);
         });
   }
 
   public void close(String reason) {
+    finish(reason, false);
+  }
+
+  private void finish(String reason, boolean retryable) {
     if (stopped) return;
     stopped = true;
     h.removeCallbacksAndMessages(null);
@@ -106,7 +110,7 @@ final class Link extends BluetoothGattCallback implements Transport {
       } catch (RuntimeException ignored) {
       }
     }
-    ui.closed(reason);
+    ui.closed(reason, retryable && !cancel);
   }
 
   @Override
@@ -115,7 +119,7 @@ final class Link extends BluetoothGattCallback implements Transport {
         source,
         () -> {
           if (status != 0 || state == BluetoothProfile.STATE_DISCONNECTED) {
-            close("Связь закрыта · " + status);
+            finish("Связь закрыта · " + status, true);
             return;
           }
           if (state == BluetoothProfile.STATE_CONNECTED && !g.discoverServices())
@@ -129,7 +133,11 @@ final class Link extends BluetoothGattCallback implements Transport {
         source,
         () -> {
           BluetoothGattService s = g.getService(SERVICE);
-          if (status != 0 || s == null) {
+          if (status != 0) {
+            finish("Ошибка поиска сервисов · " + status, true);
+            return;
+          }
+          if (s == null) {
             close("Сервис AE30 не найден");
             return;
           }
@@ -184,7 +192,7 @@ final class Link extends BluetoothGattCallback implements Transport {
         source,
         () -> {
           if (!CCC.equals(d.getUuid()) || status != 0) {
-            close("Ошибка подписки · " + status);
+            finish("Ошибка подписки · " + status, status == 133);
             return;
           }
           ready = true;
@@ -246,7 +254,7 @@ final class Link extends BluetoothGattCallback implements Transport {
         source,
         () -> {
           if (!writing || !c.getUuid().equals(pending) || status != 0) {
-            close("Ошибка записи · " + status);
+            finish("Ошибка записи · " + status, status == 133);
             return;
           }
           writing = false;

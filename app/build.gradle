@@ -1,14 +1,18 @@
-plugins { id 'com.android.application' version '9.5.3' }
+plugins {
+    id 'com.android.application' version '9.5.3'
+    // AGP loads the Kotlin plugin even for Java-only modules.
+    id 'org.jetbrains.kotlin.android' version '2.5.0' apply false
+}
 android {
     namespace = 'local.mxw'
-    compileSdk = 35
+    compileSdk = 37
     buildToolsVersion = '36.0.0'
     defaultConfig {
         applicationId = 'local.mxw'
         minSdk = 24
-        targetSdk = 35
-        versionCode = 9
-        versionName = '0.0.2'
+        targetSdk = 37
+        versionCode = 10
+        versionName = '0.0.3'
     }
     buildFeatures { buildConfig = true }
     testOptions { unitTests.includeAndroidResources = true }
@@ -22,5 +26,5 @@ dependencies {
     compileOnly 'androidx.annotation:annotation:1.11.0'
     implementation 'androidx.exifinterface:exifinterface:1.4.2'
     testImplementation 'junit:junit:4.13.2'
-    testImplementation 'org.robolectric:robolectric:4.14.1'
+    testImplementation 'org.robolectric:robolectric:4.18.1'
 }

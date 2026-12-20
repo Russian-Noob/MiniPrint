@@ -346,7 +346,7 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
                 stopScan();
                 choices.removeAllViews();
                 state("Поиск остановлен", false, false);
-              } else if (session.hasLink()) session.disconnect("Нет подключения");
+              } else if (session.hasLink()) session.disconnectManually();
               else find();
             });
     check =
@@ -877,6 +877,12 @@ public final class MainActivity extends Activity implements PrintSession.Screen 
     update();
     status.setKeepScreenOn(occupied);
     if (!label.startsWith("Передача")) android.util.Log.i("MiniPrint", label);
+  }
+
+  @Override
+  protected void onStart() {
+    super.onStart();
+    if (!picking && current == null && choices.getChildCount() == 0) session.connectLast(this);
   }
 
   @Override

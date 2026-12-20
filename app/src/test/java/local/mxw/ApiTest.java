@@ -12,7 +12,7 @@ import org.robolectric.*;
 import org.robolectric.annotation.Config;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = {24, 30, 31, 33, 35})
+@Config(sdk = {24, 30, 31, 33, 35, 37})
 public class ApiTest {
   @Test
   public void editorsAndPermissions() throws Exception {

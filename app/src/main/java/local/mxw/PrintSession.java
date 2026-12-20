@@ -1,8 +1,13 @@
 package local.mxw;
 
+import android.Manifest;
+import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothManager;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -18,10 +23,24 @@ final class PrintSession implements Link.Ui {
   }
 
   static final int MAX_COPIES = 99;
+  private static final String LAST_PRINTER = "last_ready_mxw01";
+  private String candidate;
+  private boolean manualDisconnect;
   private static final String PENDING = "unconfirmed";
   private final Handler timer = new Handler(Looper.getMainLooper());
   private final SharedPreferences journal;
   private final Runnable next = this::send;
+
+  interface Opener {
+    void open(Link link);
+  }
+
+  private Opener opener;
+  private int retries;
+  private boolean pendingRetry;
+  private String interruption;
+  private final Runnable retry = this::open;
+  private final Runnable stable = () -> retries = 0;
   private Screen screen;
   private Transport transport;
   private String message = "Нет подключения";
@@ -35,6 +54,7 @@ final class PrintSession implements Link.Ui {
     journal = context.getSharedPreferences("print_progress", Context.MODE_PRIVATE);
     String interrupted = journal.getString(PENDING, null);
     if (interrupted != null) {
+      interruption = interrupted;
       message = interrupted;
       result = true;
     }
@@ -50,18 +70,59 @@ final class PrintSession implements Link.Ui {
   }
 
   boolean hasLink() {
-    return transport != null;
+    return transport != null || pendingRetry;
   }
 
   boolean printing() {
     return raster != null;
   }
 
+  void connectLast(Context context) {
+    if (hasLink() || manualDisconnect) return;
+    String address = journal.getString(LAST_PRINTER, null);
+    if (address == null || !BluetoothAdapter.checkBluetoothAddress(address)) return;
+    if (Build.VERSION.SDK_INT >= 31
+        && context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+            != PackageManager.PERMISSION_GRANTED) return;
+    try {
+      BluetoothManager manager = context.getSystemService(BluetoothManager.class);
+      BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
+      if (adapter == null || !adapter.isEnabled()) {
+        state("Включите Bluetooth", false, false);
+        return;
+      }
+      connect(context, adapter.getRemoteDevice(address));
+    } catch (SecurityException | IllegalArgumentException unavailable) {
+      state("Не удалось подключиться. Выберите принтер вручную", false, false);
+    }
+  }
+
+  void disconnectManually() {
+    manualDisconnect = true;
+    disconnect("Нет подключения");
+  }
+
   void connect(Context context, BluetoothDevice printer) {
     if (hasLink()) return;
+    manualDisconnect = false;
+    candidate = printer.getAddress();
+    Context application = context.getApplicationContext();
+    connect(link -> link.open(application, printer));
+  }
+
+  void connect(Opener target) {
+    if (hasLink()) return;
+    opener = target;
+    retries = 0;
+    open();
+  }
+
+  private void open() {
+    pendingRetry = false;
+    if (opener == null) return;
     Link link = new Link(this);
     transport = link;
-    link.open(context.getApplicationContext(), printer);
+    opener.open(link);
   }
 
   void check() {
@@ -69,12 +130,14 @@ final class PrintSession implements Link.Ui {
   }
 
   void disconnect(String reason) {
-    if (hasLink()) transport.close(reason);
+    if (transport != null) transport.close(reason);
+    else if (pendingRetry) closed(reason, false);
   }
 
   void print(byte[] pixels, boolean alternate, int level, int copies) {
     if (!connected || busy || printing() || pixels == null || transport == null) return;
     if (copies < 1 || copies > MAX_COPIES) throw new IllegalArgumentException("copies");
+    interruption = null;
     raster = pixels.clone();
     standard = alternate;
     density = level;
@@ -132,16 +195,32 @@ final class PrintSession implements Link.Ui {
   }
 
   @Override
-  public void closed(String reason) {
+  public void closed(String reason, boolean retryable) {
+    timer.removeCallbacks(retry);
+    timer.removeCallbacks(stable);
+    pendingRetry = false;
     timer.removeCallbacks(next);
-    result = printing();
+    result = printing() || interruption != null;
     if (printing()) {
-      reason += ". " + (waiting ? progress() : uncertain());
+      interruption = waiting ? progress() : uncertain();
+      reason += ". " + interruption;
       journal.edit().putString(PENDING, reason).apply();
     }
     raster = null;
-    waiting = cancelled = false;
+    waiting = false;
     transport = null;
+    // Only reopen the link. Never replay a possibly printed raster.
+    if (retryable && !cancelled && opener != null && retries < 3) {
+      int seconds = 1 << retries++;
+      pendingRetry = true;
+      reason += " · Повтор " + retries + "/3 через " + seconds + " с";
+      timer.postDelayed(retry, seconds * 1000L);
+    } else {
+      if (retryable && opener != null) reason += " · Попытки исчерпаны";
+      candidate = null;
+      opener = null;
+    }
+    cancelled = false;
     event(reason);
     state(reason, false, false);
   }
@@ -153,7 +232,20 @@ final class PrintSession implements Link.Ui {
 
   @Override
   public void state(String label, boolean up, boolean occupied) {
+    // Link reports idle and connected only after a successful status handshake.
+    if (up && !occupied && candidate != null) {
+      journal.edit().putString(LAST_PRINTER, candidate).apply();
+      candidate = null;
+    }
     if (occupied) result = false;
+    if (up && !occupied && retries > 0) {
+      timer.removeCallbacks(stable);
+      timer.postDelayed(stable, 10000);
+    }
+    if (interruption != null && !occupied) {
+      result = true;
+      if (!label.contains(interruption)) label += ". " + interruption;
+    }
     connected = up;
     busy = occupied || printing();
     message =
