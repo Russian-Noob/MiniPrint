@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MiniPrint</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="192.png"><link rel="stylesheet" href="style.css">
+<header><div><img src="192.png" width="38" alt="">MiniPrint<span></span><button id="connect"><i>Bluetooth</i><b id="state">Подключить MXW01</b></button><button title="Настройки" id="settings"><i>Settings</i></button></div></header>
+<main>
+<nav><button class="active"><i>Tag</i>Этикетка</button><button><i>Type</i>Текст</button><button><i>Image</i>Фото</button><button><i>FileText</i>Документ</button></nav>
+<section id="editor">
+<article>
+<h2>Этикетка <small>50 × 15 мм</small></h2>
+<div class="row"><select id="templates" aria-label="Шаблоны"><option value="">Мои шаблоны</option></select><button id="save"><i>Bookmark</i>Сохранить</button><button title="Удалить шаблон" id="del"><i>Trash2</i></button></div>
+<label>Строка 1</label><div class="row"><input id="first" aria-label="Строка 1"><button id="calendar" title="Дата"><i>CalendarDays</i></button></div>
+<label>Строка 2<input id="second" value="Лосось"></label>
+<label>Строка 3<input id="third" value="20"></label>
+<p>Оставьте третью строку пустой для переноса длинного названия.</p>
+</article>
+<article hidden><h2>Текст <small id="count"></small></h2><textarea id="note" rows="5" placeholder="Введите текст">MiniPrint</textarea>
+<div class="row"><select id="family"><option value="Arial">Без засечек</option><option value="Georgia">С засечками</option><option value="monospace">Моноширинный</option></select><select id="align"><option value="center">По центру</option><option value="left">Слева</option><option value="right">Справа</option></select></div></article>
+<article hidden><h2>Фото</h2><input id="photo" type="file" accept="image/*"><p>Перетаскивайте фото в предпросмотре, чтобы изменить положение.</p><button id="rotate"><i>RotateCw</i>Повернуть</button><label>Масштаб<input id="zoom" type="range" min="100" max="400" value="100"></label><label>Высота кадра, мм<input id="crop" type="range" min="10" max="128"></label><label>Яркость<input id="light" type="range" min="-100" max="100" value="0"></label></article>
+<article hidden><h2>Документ</h2><p id="privacy">Выбирайте только доверенные файлы. Для обработки файл передаётся локальному серверу MiniPrint на компьютере.</p><input id="file" type="file" accept=".xlsx,.docx,.pdf"><p>Word, Excel или PDF до 20 МБ и 40 страниц. Все страницы уменьшаются до ширины ленты. Мелкий текст может стать нечитаемым.</p><strong id="result"></strong></article>
+<div id="font"><label>Размер шрифта</label><div class="row"><input type="range" min="16" max="40" value="40" id="size"><output id="points"></output><button id="bold" aria-pressed="false" title="Жирный">Ж</button></div></div>
+<div class="row" id="transfer"><button id="load"><i>Upload</i>Импорт</button><input id="json" type="file" accept=".json" hidden><button id="export"><i>Download</i>Экспорт</button></div>
+</section>
+<section id="preview"><h2>Предпросмотр<span></span><button title="Увеличить" id="expand"><i>Expand</i></button></h2>
+<div id="stage"><div class="printer"><em>MiniPrint</em></div><div id="paper"></div><small id="measure"></small></div>
+<div class="row"><strong>Плотность</strong><input id="density" type="range" min="50" max="100" value="100"><output id="power">100</output></div>
+<div class="row"><strong>Копии</strong><span></span><button id="minus">−</button><output id="copies">1</output><button id="plus">+</button></div>
+<p role="status" id="message"></p><button id="print"><i>Printer</i><b>Печать</b></button>
+<div class="row"><button id="png"><i>Download</i>Сохранить PNG</button><button id="system">Печать через ОС</button></div>
+<p id="support">Прямое подключение MXW01 — в Chrome на Android, Windows, macOS и ChromeOS. Для других принтеров используйте печать через ОС.</p></section>
+</main>
+<dialog id="prefs"><h2>Подключение</h2><label><input id="auto" type="checkbox" checked> Подключаться при запуске</label><label><input id="retry" type="checkbox" checked> Восстанавливать связь</label><p>Повторный выбор устройства может потребоваться, если браузер не сохранил доступ.</p><button id="install">Установить на главный экран</button><form method="dialog"><button>Готово</button></form></dialog>
+<dialog id="dates"><h2>Дата этикетки</h2><input id="date" type="date"><button id="fixed">Установить дату</button><label>Автодата · дней от сегодня<input type="number" id="days" value="0" min="-3650" max="3650"></label><button id="today">Применить автодату</button></dialog>
+<dialog id="full"><form method="dialog"><button>Закрыть</button></form><div></div></dialog>
+<script type="module" src="app.js"></script></html>

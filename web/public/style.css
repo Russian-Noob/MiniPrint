@@ -1,0 +1,57 @@
+*{box-sizing:border-box;accent-color:#6246eb}
+body{margin:0;background:#f5f6fa;color:#202134;font:15px Arial,sans-serif}
+header{background:white;border-bottom:1px solid #e6e6ef}
+header div,main{max-width:1090px;margin:auto;padding:0 24px}
+header div,.row,h2,nav,button{display:flex;align-items:center;gap:10px}
+header div{height:78px;font-size:23px;font-weight:750;letter-spacing:-.8px}
+span,select,input{flex:1;min-width:0}
+main{display:grid;grid-template-columns:1fr 1fr;gap:22px;padding-block:32px}
+nav{grid-column:1/-1;background:#e9eaf2;border-radius:16px;padding:5px}
+button,input,select,textarea{border-radius:11px;border:1px solid #dcdee9;color:inherit;background:white;font:inherit;min-height:42px;padding:9px 12px}
+button{cursor:pointer;justify-content:center;gap:7px;font-size:14px;font-weight:600;letter-spacing:0}
+button:hover,#connect{background:#f3f0ff;color:#583ad8;border-color:#e4ddff}
+#state:before,.printer:after{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#9394a6;margin-right:8px}
+#state.online:before,.online .printer:after{background:#11b882}
+svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+nav button{flex:1;background:none;border:none;color:#63677c;font-size:16px;min-height:46px}
+nav .active{color:#5d41dd;background:white;box-shadow:0 2px 6px #16144314}
+section,dialog{min-width:0;background:white;border-radius:22px;padding:26px;border:1px solid #e5e6ef;box-shadow:0 5px 16px #22214a05}
+h2{font-size:21px;letter-spacing:-.45px;margin:0 0 20px;min-height:40px}
+small,output{font:600 14px Arial;letter-spacing:0;color:#6246db;background:#f2efff;padding:6px 9px;border-radius:8px;margin-left:auto}
+.row,label{margin-top:17px}
+label,strong{display:block;font-weight:600;font-size:14px}
+label input:not([type=checkbox]),textarea,#date{width:100%;margin-top:8px}
+input[type=checkbox]{vertical-align:middle;min-height:auto}
+input[type=range]{padding:0;width:60px;margin:0;cursor:pointer}
+input:not([type=range]),textarea{font:16px Arial}
+p{font-size:14px;color:#686b80;line-height:1.5;margin:10px 0}
+#transfer{border-top:1px solid #eee;padding-top:12px}
+#transfer button{color:#6144dd;border:none}
+#preview{display:flex;flex-direction:column}
+#stage{flex:1;background:radial-gradient(#d7d6e5 .9px,transparent 1px) 0 0/14px 14px,#f2f2fa;border-radius:15px;text-align:center;padding:34px 22px 24px;min-height:270px;max-height:440px;overflow:auto}
+.printer{position:relative;width:min(100%,420px);height:68px;border:1px solid #c9cbdc;background:linear-gradient(#fff,#e6e7ef 80%,#c2c5d6);border-radius:28px 28px 12px 12px;margin:auto;box-shadow:0 7px 10px #17194122,inset 0 4px white;padding-top:16px;color:#85889e;font-weight:bold}
+.printer:after{position:absolute;right:6%;top:23px}
+.printer:before{content:'';position:absolute;bottom:6px;left:2%;right:2%;background:#282a3e;border-radius:10px;height:11px;box-shadow:0 2px white}
+#paper{position:relative;margin:-11px auto 24px;width:92%;max-width:384px;filter:drop-shadow(0 6px 7px #24234825)}
+canvas{display:block;width:100%;height:auto;background:white;margin-bottom:8px}
+#measure{background:none;color:#666b83}
+#print,[aria-pressed=true]{background:#6246eb;color:white;border:none}
+#print{width:100%;font-size:17px;height:52px;margin-top:auto}
+#message{color:#923762;min-height:20px}
+dialog{max-width:min(94vw,420px);color:inherit}
+dialog::backdrop{background:#17133266}
+dialog button{margin:12px 0;color:#6044d8}
+#full{max-width:95vw;width:870px;background:#ededf6}
+#full img{width:100%}
+[hidden]{display:none!important}
+article input[type=file]{width:100%}
+input[type=date]{display:block}
+@media(max-width:800px){main{grid-template-columns:100%;padding:14px;gap:14px}header div{padding:0 12px;height:64px;font-size:19px;gap:6px}header img{width:30px}nav button{flex-direction:column;font-size:12px;padding:7px 1px}nav{gap:2px}section{padding:16px}button{padding:8px}#connect{font-size:12px}#connect svg{display:none}#stage{flex:auto;padding:22px 10px}h2{margin-bottom:10px}.row,label{margin-top:12px}#file,#photo{width:100%}}
+#png,#system{flex:1}
+@media print{
+ @page{margin:0}
+ header,nav,#editor,#preview>:not(#stage),.printer,#measure{display:none!important}
+ body,main,#preview,#stage,#paper{display:block;background:white;filter:none;padding:0;margin:0;border:0;box-shadow:none;width:100%;max-width:none;max-height:none;overflow:visible}
+ #paper canvas{break-after:page;margin:0;width:48mm}
+ #paper canvas:last-child{break-after:auto}
+}

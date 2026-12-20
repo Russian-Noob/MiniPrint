@@ -1,0 +1,349 @@
+import {Printer,raster} from './printer.js'
+const $=id=>document.getElementById(id)
+document.querySelectorAll('i').forEach(i=>i.outerHTML='<svg><use href="icons.svg#'+i.textContent+'"/></svg>')
+const msg=t=>$('message').textContent=t
+let mode=0, offset=0, sizes=[40,36], bold=[false,false], pages=[], photo, angle=0, dx=0, dy=0, valid=false, copies=1, busy=false
+const fields=['first','second','third'].map($)
+function date(n){
+ const d=new Date()
+ d.setDate(d.getDate()+n)
+ return d.toLocaleDateString('ru-RU')
+}
+function canvas(h){
+ const c=document.createElement('canvas')
+ c.width=384;c.height=h
+ const g=c.getContext('2d',{willReadFrequently:true})
+ g.fillStyle='white';g.fillRect(0,0,384,h);g.fillStyle='black'
+ return g
+}
+function mono(g,dither=false){
+ const a=g.getImageData(0,0,384,g.canvas.height), b=a.data
+ const v=new Float32Array(b.length/4)
+ for(let i=0;i<v.length;i++)v[i]=.299*b[i*4]+.587*b[i*4+1]+.114*b[i*4+2]+(mode===2?+$('light').value:0)
+ for(let i=0;i<v.length;i++){
+  const p=v[i]<128?0:255
+  b[i*4]=b[i*4+1]=b[i*4+2]=p
+  if(dither){
+   const e=(Math.min(255,Math.max(0,v[i]))-p)/16
+   if(i%384!==383){v[i+1]+=7*e;v[i+385]+=e}
+   if(i%384)v[i+383]+=3*e
+   v[i+384]+=5*e
+  }
+ }
+ g.putImageData(a,0,0)
+ return g.canvas
+}
+function wrap(g,s){
+ const lines=[]
+ for(const para of s.split('\n')){
+  let rest=Array.from(para)
+  while(rest.length && g.measureText(rest.join('')).width>368){
+   let n=1
+   while(n<rest.length && g.measureText(rest.slice(0,n+1).join('')).width<=368)n++
+   const space=rest.lastIndexOf(' ',n)
+   lines.push(rest.splice(0,space>0?space+1:n).join('').trimEnd())
+  }
+  lines.push(rest.join(''))
+ }
+ return lines
+}
+function label(){
+ const g=canvas(120)
+ if(offset!==null)$('first').value=date(offset)
+ const rows=fields.map(f=>f.value.trim())
+ if(!rows.some(Boolean))valid=false
+ const font=n=>(bold[0]?'bold ':'')+n+'px Arial'
+ let n=sizes[0]
+ g.font=font(n)
+ if(!rows[2] && g.measureText(rows[1]).width>368){
+  const chars=Array.from(rows[1])
+  let best=Infinity
+  for(let i=1;i<chars.length;i++){
+   const a=chars.slice(0,i).join('').trim(),b=chars.slice(i).join('').trim()
+   const width=Math.max(g.measureText(a).width,g.measureText(b).width)
+   const score=width+(chars[i]===' '||chars[i-1]===' '?0:120)
+   if(score<best){best=score;rows[1]=a;rows[2]=b}
+  }
+ }
+ for(;n>1;n--){
+  g.font=font(n)
+  if(rows.every(s=>g.measureText(s).width<=368))break
+ }
+ g.font=font(n)
+ g.textAlign='center'
+ rows.forEach((s,i)=>{
+  const m=g.measureText(s)
+  g.fillText(s,192,20+40*i+(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2,368)
+ })
+ return mono(g)
+}
+function text(){
+ const n=sizes[1], max=Math.round(4992/n), s=$('note').value,len=Array.from(s).length
+ $('count').textContent=len+' / '+max
+ if(len>max){valid=false;msg('Уменьшите шрифт или удалите лишние символы.');return canvas(120).canvas}
+ if(!s.trim())valid=false
+ const font=(bold[1]?'bold ':'')+n+'px '+$('family').value
+ const tmp=canvas(1);tmp.font=font
+ const lines=wrap(tmp,s),step=Math.ceil(n*1.22),g=canvas(lines.length*step+16)
+ g.font=font;g.textAlign=$('align').value;g.textBaseline='middle'
+ lines.forEach((s,i)=>g.fillText(s,({center:192,left:8,right:376})[g.textAlign],8+step*(i+.5),368))
+ return mono(g)
+}
+function picture(){
+ const h=+$('crop').value*8,g=canvas(h)
+ if(!photo){valid=false;return canvas(120).canvas}
+ const [w,t]=angle%2?[photo.height,photo.width]:[photo.width,photo.height]
+ const k=Math.max(384/w,h/t)*$('zoom').value/100
+ const bound=(x,m)=>Math.min(m,Math.max(-m,x))
+ dx=bound(dx,(w*k-384)/2);dy=bound(dy,(t*k-h)/2)
+ g.translate(192+dx,h/2+dy);g.rotate(angle*Math.PI/2);g.scale(k,k)
+ g.drawImage(photo,-photo.width/2,-photo.height/2)
+ return mono(g,true)
+}
+function render(){
+ valid=true
+ if(!busy)msg('')
+ $('points').textContent=sizes[mode]
+ $('power').textContent=$('density').value
+ const p=$('paper')
+ if(mode===3&&!pages.length)valid=false
+ p.replaceChildren(...(mode===3?pages:[ [label,text,picture][mode]() ]))
+ p.style.touchAction=mode===2?'none':'auto'
+ $('measure').textContent=mode===3?pages.length+' стр. · 384 точки':mode===0?'50 × 15 мм':'384 × '+p.firstChild.height+' точек'
+}
+function select(i){
+ mode=i
+ document.querySelectorAll('nav button').forEach((b,j)=>b.classList.toggle('active',i===j))
+ document.querySelectorAll('article').forEach((a,j)=>a.hidden=i!==j)
+ $('transfer').hidden=i!==0;$('font').hidden=i>1
+ $('size').max=i?96:40;$('size').value=sizes[i]||40
+ $('bold').setAttribute('aria-pressed',!!bold[i])
+ render()
+}
+document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>select(i))
+fields.forEach(f=>f.maxLength=96)
+$('first').oninput=()=>offset=null
+$('size').oninput=e=>sizes[mode]=+e.target.value
+$('bold').onclick=()=>{bold[mode]=!bold[mode];select(mode)}
+$('editor').oninput=e=>{if(e.target.type!=='file')render()}
+$('density').oninput=render
+$('calendar').onclick=()=>{
+ $('days').value=offset??0
+ $('date').value=date(offset??0).split('.').reverse().join('-')
+ $('dates').showModal()
+}
+$('fixed').onclick=()=>{
+ if(!$('date').value)return
+ offset=null;$('first').value=$('date').value.split('-').reverse().join('.')
+ $('dates').close();render()
+}
+$('today').onclick=()=>{
+ if(!$('days').checkValidity())return
+ offset=+$('days').value;$('dates').close();render()
+}
+const templates=new Map(JSON.parse(localStorage.templates||'[]'))
+function refresh(){
+ localStorage.templates=JSON.stringify([...templates])
+ $('templates').replaceChildren(new Option('Мои шаблоны',''),...[...templates.keys()].map(k=>new Option(k,k)))
+}
+$('save').onclick=()=>{
+ const name=prompt('Название шаблона',$('templates').value)?.trim()
+ if(!name||templates.has(name)&&!confirm('Заменить шаблон?'))return
+ templates.set(name,[...fields.map(f=>f.value),sizes[0],bold[0],offset??-2147483648])
+ refresh();$('templates').value=name
+}
+$('templates').onchange=e=>{
+ const a=templates.get(e.target.value)
+ if(!a)return
+ fields.forEach((f,i)=>f.value=a[i])
+ sizes[0]=a[3];bold[0]=a[4];offset=a[5]===-2147483648?null:a[5]
+ select(0)
+}
+$('del').onclick=()=>{if($('templates').value&&confirm('Удалить шаблон?')){templates.delete($('templates').value);refresh()}}
+$('export').onclick=()=>{
+ if(!templates.size)return msg('Сначала сохраните шаблон.')
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify([...templates])],{type:'application/json'}))
+ a.download='MiniPrint.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+$('load').onclick=()=>$('json').click()
+$('json').onchange=async e=>{
+ try{
+  const file=e.target.files[0]
+  if(file.size>1000000)throw Error()
+  const data=JSON.parse(await file.text())
+  if(!Array.isArray(data)||!data.length)throw Error()
+  for(const [k,a] of data){
+   if(typeof k!=='string'||!k.trim()||!Array.isArray(a)||a.length!==6||
+    !a.slice(0,3).every(s=>typeof s==='string'&&s.length<=96)||
+    !Number.isInteger(a[3])||a[3]<16||a[3]>40||typeof a[4]!=='boolean'||
+    !Number.isInteger(a[5])||Math.abs(a[5])>3650&&a[5]!==-2147483648)throw Error()
+  }
+  if(data.some(([k])=>templates.has(k))&&!confirm('Заменить совпадающие шаблоны?'))return
+  data.forEach(([k,a])=>templates.set(k,a));refresh();msg('Шаблоны загружены')
+ }catch{msg('Не удалось импортировать шаблоны.')}
+ finally{e.target.value=''}
+}
+$('photo').onchange=async e=>{
+ try{
+  photo=await createImageBitmap(e.target.files[0])
+  dx=dy=angle=0;$('zoom').value=100;$('light').value=0
+  $('crop').value=Math.round(48*photo.height/photo.width);render()
+ }catch{photo=null;render();msg('Не удалось открыть фото')}
+}
+$('rotate').onclick=()=>{angle++;dx=dy=0;render()}
+const paper=$('paper')
+let drag
+paper.onpointerdown=e=>{
+ if(mode!==2)return
+ paper.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,dx,dy]
+}
+paper.onlostpointercapture=()=>drag=null
+paper.onpointermove=e=>{
+ if(!drag)return
+ dx=drag[2]+(e.clientX-drag[0])*384/paper.clientWidth
+ dy=drag[3]+(e.clientY-drag[1])*384/paper.clientWidth
+ render()
+}
+$('file').onchange=async e=>{
+ const file=e.target.files[0]
+ if(!file)return
+ pages=[];render();e.target.disabled=true;$('result').textContent='Подготовка страниц…'
+ try{
+  const ext=file.name.split('.').pop().toLowerCase()
+  if(!['docx','xlsx','pdf'].includes(ext)||file.size>2e7)throw Error()
+  let list
+  if(hosted){
+   const {readPages}=await import('./documents.js')
+   list=await readPages(file,ext,t=>$('result').textContent=t)
+  }else{
+   const r=await fetch('./convert/'+ext,{method:'POST',headers:{'X-MiniPrint':'1'},body:file})
+   if(!r.ok)throw Error()
+   list=await r.json()
+  }
+  pages=await Promise.all(list.map(async url=>{
+   const img=new Image();img.src=url;await img.decode()
+   const g=canvas(Math.round(384*img.height/img.width))
+   g.imageSmoothingQuality='high';g.drawImage(img,0,0,384,g.canvas.height)
+   return mono(g,true)
+  }))
+  $('result').textContent='Готово страниц — '+pages.length
+ }catch(err){console.error(err);$('result').textContent=hosted?'Не удалось открыть документ. Проверьте размер и формат. Для Word и Excel попробуйте сохранить файл в PDF и открыть его здесь.':'Ошибка обработки. Проверьте формат, размер файла и доступность конвертера на ПК.'}
+ finally{e.target.disabled=false;e.target.value='';render()}
+}
+$('expand').onclick=()=>{
+ $('full').querySelector('div').replaceChildren(...Array.from(paper.children,c=>{
+  const img=new Image();img.src=c.toDataURL();return img
+ }))
+ $('full').showModal()
+}
+$('minus').onclick=()=>$('copies').textContent=copies=Math.max(1,copies-1)
+$('plus').onclick=()=>$('copies').textContent=copies=Math.min(99,copies+1)
+$('settings').onclick=()=>$('prefs').showModal()
+for(const id of ['auto','retry']){
+ $(id).checked=localStorage[id]!=='false'
+ $(id).onchange=()=>localStorage[id]=$(id).checked
+}
+let installer
+window.onbeforeinstallprompt=e=>{e.preventDefault();installer=e}
+$('install').onclick=()=>installer?installer.prompt():alert('В Chrome откройте меню ⋮ и выберите «Добавить на главный экран».')
+const hosted=location.origin!=='http://127.0.0.1:8765'&&location.origin!=='http://localhost:8765'
+if(hosted)$('privacy').textContent='Обработка на вашем устройстве. Для Word и Excel при первом открытии загружается LibreOffice (до 250 МБ). На телефоне лучше использовать PDF.'
+if('serviceWorker' in navigator){
+ navigator.serviceWorker.register('./sw.js').then(async registration=>{
+  if(!hosted||crossOriginIsolated||sessionStorage.isolationTried)return
+  await navigator.serviceWorker.ready
+  if(!navigator.serviceWorker.controller)await new Promise(r=>navigator.serviceWorker.addEventListener('controllerchange',r,{once:true}))
+  sessionStorage.isolationTried='1'
+  location.reload()
+ })
+}
+$('system').onclick=()=>{render();if(valid)window.print();else msg('Добавьте содержимое для печати.')}
+$('png').onclick=()=>{
+ render()
+ if(!valid)return msg('Добавьте содержимое для сохранения.')
+ const index=paper.children.length===1?1:Number(prompt('Номер страницы от 1 до '+paper.children.length,'1'))
+ const c=paper.children[index-1]
+ if(!c)return
+ const a=document.createElement('a')
+ a.download='MiniPrint-'+index+'.png';a.href=c.toDataURL();a.click()
+}
+if(!navigator.bluetooth){
+ $('state').textContent='Без Bluetooth'
+ $('support').textContent='Этот браузер не поддерживает Web Bluetooth. Для прямой печати на MXW01 откройте сайт в Chrome на Android, Windows, macOS или ChromeOS. На iPhone и iPad можно сохранить PNG или выбрать системный принтер.'
+ $('print').hidden=true
+ $('density').parentElement.hidden=true
+ $('copies').parentElement.hidden=true
+}
+refresh();select(0)
+let printer, connecting=false, cancelled=false
+function status(online,title){
+ $('state').textContent=title
+ for(const el of [$('state'),document.body])el.classList.toggle('online',online)
+}
+async function connect(device,attempt=0){
+ if(connecting||busy)return
+ if(!navigator.bluetooth)return alert($('support').textContent)
+ connecting=true
+ status(false,'Подключение…')
+ const link=new Printer()
+ try{
+  device??=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'MXW01'}],optionalServices:[0xae30]})
+  await link.open(device,()=>{
+   if(printer!==link)return
+   printer=null;status(false,'Связь потеряна')
+   if($('retry').checked)setTimeout(()=>{if(!printer)connect(device,1)},1000)
+  })
+  printer=link;localStorage.device=device.id
+  status(true,'MXW01 подключён');msg('')
+ }catch(e){
+  device?.gatt.disconnect()
+  status(false,'Подключить MXW01')
+  msg(e.message)
+  if(attempt&&attempt<3&&$('retry').checked)setTimeout(()=>{if(!printer)connect(device,attempt+1)},1000*2**attempt)
+ }finally{connecting=false}
+}
+$('connect').onclick=()=>{
+ if(busy)return
+ if(!printer)return connect()
+ const d=printer.device
+ printer=null;d.gatt.disconnect();delete localStorage.device
+ status(false,'Подключить MXW01')
+}
+if($('auto').checked&&localStorage.device&&navigator.bluetooth?.getDevices){
+ navigator.bluetooth.getDevices().then(list=>{
+  const d=list.find(d=>d.id===localStorage.device)
+  if(d&&!printer)connect(d,1)
+ }).catch(()=>msg('Выберите принтер вручную'))
+}
+$('print').onclick=async()=>{
+ if(busy){
+  cancelled=true
+  await printer?.stop().catch(()=>{})
+  return
+ }
+ render()
+ if(!valid)return msg($('message').textContent||'Добавьте содержимое для печати.')
+ if(!printer){await connect();if(printer)msg('Принтер подключён. Нажмите «Печать».');return}
+ const link=printer,total=copies,density=+$('density').value
+ const parts=[]
+ for(const c of paper.children){
+  const bytes=raster(c)
+  for(let i=0;i<bytes.length;i+=48*1024)parts.push(bytes.subarray(i,i+48*1024))
+ }
+ if(parts.length>1&&!confirm('Заданий на копию — '+parts.length+'. Между частями возможны разрывы. Продолжить?'))return
+ busy=true;cancelled=false
+ $('print').querySelector('b').textContent='Остановить'
+ let done=0
+ try{
+  for(;done<total;done++)for(const [i,part] of parts.entries()){
+   if(cancelled||printer!==link)throw Error('Печать прервана')
+   msg('Копия '+(done+1)+' из '+total+' · часть '+(i+1)+' из '+parts.length)
+   await link.send(part,density)
+  }
+  msg('MXW01 подтвердил печать · '+done+' из '+total)
+ }catch(e){
+  await link.stop().catch(()=>{})
+  msg(e.message+' · полных копий '+done+' из '+total+'. Проверьте ленту.')
+ }finally{busy=false;$('print').querySelector('b').textContent='Печать'}
+}

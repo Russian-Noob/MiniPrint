@@ -1,0 +1,7 @@
+MiniPrint uses Lucide icons (LICENSE-lucide.txt).
+PDF.js 5.6.205 — Apache-2.0 (vendor/LICENSE) https://github.com/mozilla/pdf.js
+LibreOffice and @matbee/libreoffice-converter 2.7.2 — MPL 2.0
+License https://www.mozilla.org/MPL/2.0/
+Source https://github.com/matbeedotcom/libreoffice-document-converter
+LibreOffice source https://www.libreoffice.org/download/download-libreoffice/
+Third-party notices https://www.libreoffice.org/about-us/licenses/

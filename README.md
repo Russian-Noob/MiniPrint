@@ -1,3 +1,5 @@
+[Открыть MiniPrint в браузере](https://russian-noob.github.io/MiniPrint/) · [Совместимость и документы](web/README.md)
+
 <p align="center">
   <img src="docs/miniprint.svg" width="100%" alt="MiniPrint для Android и MXW01">
 </p>
