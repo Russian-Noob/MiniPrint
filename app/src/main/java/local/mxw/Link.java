@@ -10,19 +10,21 @@ import android.os.Looper;
 import java.util.UUID;
 
 /**
- * One instance per connection. MainActivity requests permissions before device selection.
- * GATT calls are serialized on the UI looper and run through guarded(), including callbacks
- * via accept(). Cleanup handles revoked permissions independently.
+ * One instance per connection. MainActivity requests permissions before device selection. GATT
+ * calls are serialized on the UI looper and run through guarded(), including callbacks via
+ * accept(). Cleanup handles revoked permissions independently.
  */
 @android.annotation.SuppressLint("MissingPermission")
 @SuppressWarnings("deprecation")
-final class Link extends BluetoothGattCallback {
+final class Link extends BluetoothGattCallback implements Transport {
   interface Ui {
     void event(String line);
 
     void state(String label, boolean connected, boolean busy);
 
     void closed(String reason);
+
+    void printed();
   }
 
   private static UUID uuid(String key) {
@@ -88,7 +90,7 @@ final class Link extends BluetoothGattCallback {
         });
   }
 
-  void close(String reason) {
+  public void close(String reason) {
     if (stopped) return;
     stopped = true;
     h.removeCallbacksAndMessages(null);
@@ -154,7 +156,7 @@ final class Link extends BluetoothGattCallback {
         source,
         () -> {
           if (status == 0) mtu = Math.max(23, value);
-          if (!subscribing) subscribe();
+          if (!subscribing && rx != null) subscribe();
         });
   }
 
@@ -194,7 +196,7 @@ final class Link extends BluetoothGattCallback {
     run(pixels, standard, Wire.NORMAL);
   }
 
-  void run(byte[] pixels, boolean standard, int density) {
+  public void run(byte[] pixels, boolean standard, int density) {
     if (!ready || stopped || job != null || writing) return;
     job = new Wire.Job(pixels, standard, density);
     lastStatus = "";
@@ -202,8 +204,13 @@ final class Link extends BluetoothGattCallback {
     guarded(() -> write(cmd, Wire.command(0xa1, 0)));
   }
 
-  void cancel() {
+  public void cancel() {
     if (job == null || cancel) return;
+    // AA can arrive before Android reports the final write. Never cancel an acknowledged copy.
+    if (job.phase == Phase.DONE) {
+      if (!writing) advance();
+      return;
+    }
     if (job.phase == Phase.CHECK || job.data == null) {
       close("Запрос остановлен");
       return;
@@ -276,9 +283,10 @@ final class Link extends BluetoothGattCallback {
           }
           if (job.phase == Phase.DONE) {
             h.removeCallbacks(timeout);
-            String label = job.data == null ? lastStatus : "Печать завершена · AA";
+            boolean printed = job.data != null;
             job = null;
-            ui.state(label, true, false);
+            if (printed) ui.printed();
+            else ui.state(lastStatus, true, false);
             return;
           }
           boolean raster = job.phase == Phase.PIXELS;

@@ -2,9 +2,9 @@ package local.mxw;
 
 import android.content.ContentResolver;
 import android.graphics.*;
-import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
+import androidx.exifinterface.media.ExifInterface;
 import java.io.*;
 
 /** Decode only the selected content URI. Keep a sampled original for rotation. */
@@ -27,7 +27,7 @@ final class Pictures {
     return decoded;
   }
 
-  @android.annotation.TargetApi(28)
+  @androidx.annotation.RequiresApi(28)
   static final class Modern {
     static Bitmap read(ContentResolver r, Uri uri) throws IOException {
       return ImageDecoder.decodeBitmap(

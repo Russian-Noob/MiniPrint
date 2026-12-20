@@ -12,9 +12,13 @@ import java.util.Date;
 import java.util.Locale;
 
 /** A separate three-line editor. The original variable-length text mode is independent. */
+// Created only in Java with required collaborators. No XML inflation.
+@android.annotation.SuppressLint("ViewConstructor")
 final class LabelPanel extends LinearLayout {
   private final EditText[] lines = new EditText[3];
-  private final Button today;
+  private final Button today, example;
+  static final int LIMIT = 160;
+  private final TextView[] counts = new TextView[3];
   private final CheckBox bold;
   private final SeekBar scale;
   private final TextView caption, flowHint;
@@ -41,6 +45,13 @@ final class LabelPanel extends LinearLayout {
     today.setContentDescription("Вставить сегодняшнюю дату в первую строку");
     header.addView(today, new LayoutParams(a.dp(100), -2));
     addView(header, new LayoutParams(-1, -2));
+    example =
+        a.button(
+            a.getString(R.string.example),
+            false,
+            v -> {
+              for (int i = 0; i < 3; i++) lines[i].setText(LabelPrint.EXAMPLE[i]);
+            });
     String[] hints = {"Дата или текст", "Название", "Перенос или свой текст"};
     TextWatcher watcher =
         new TextWatcher() {
@@ -73,7 +84,7 @@ final class LabelPanel extends LinearLayout {
       field.setSelectAllOnFocus(true);
       field.setHint(hints[i]);
       field.setImeOptions(i == 2 ? EditorInfo.IME_ACTION_DONE : EditorInfo.IME_ACTION_NEXT);
-      if (i < 2) field.setNextFocusForwardId(211 + i);
+      if (i < 2) field.setNextFocusForwardId(fieldIds[i + 1]);
       field.setFilters(
           new InputFilter[] {
             (s, start, end, dst, dstart, dend) -> {
@@ -81,11 +92,13 @@ final class LabelPanel extends LinearLayout {
               String clean = value.replaceAll("[\\r\\n\\t\\u2028\\u2029]+", " ");
               return value.equals(clean) ? null : clean;
             },
-            new InputFilter.LengthFilter(160)
           });
-      field.setText(LabelPrint.EXAMPLE[i]);
+      field.setText(
+          i == 0 ? new SimpleDateFormat("dd.MM.yyyy", Locale.ROOT).format(new Date()) : "");
+      counts[i] = a.title("", 12, GREY);
       field.addTextChangedListener(watcher);
       row.addView(field, new LayoutParams(0, -2, 1));
+      row.addView(counts[i]);
       LayoutParams params = new LayoutParams(-1, -2);
       params.topMargin = a.dp(6);
       addView(row, params);
@@ -105,6 +118,7 @@ final class LabelPanel extends LinearLayout {
     bold.setId(R.id.label_bold);
     bold.setOnCheckedChangeListener((v, on) -> changed.run());
     settings.addView(bold, new LayoutParams(-2, a.dp(48)));
+    settings.addView(example, new LayoutParams(-2, a.dp(48)));
     addView(settings, new LayoutParams(-1, -2));
     scale = new SeekBar(a);
     scale.setId(R.id.label_size);
@@ -120,11 +134,27 @@ final class LabelPanel extends LinearLayout {
           public void onStopTrackingTouch(SeekBar s) {}
 
           public void onProgressChanged(SeekBar s, int value, boolean user) {
-            caption.setText("Размер   ·   " + (LabelPrint.MIN + value) + " пикс.");
+            caption.setText(a.getString(R.string.size_px, LabelPrint.MIN + value));
             changed.run();
           }
         });
     addView(scale, new LayoutParams(-1, a.dp(40)));
+  }
+
+  String validateLengths() {
+    String problem = null;
+    for (int i = 0; i < 3; i++) {
+      int n = lines[i].length();
+      counts[i].setText(getResources().getString(R.string.counter, n, LIMIT));
+      counts[i].setTextColor(n > LIMIT ? 0xffa22022 : GREY);
+      if (n > LIMIT && problem == null)
+        problem = getResources().getString(R.string.label_overflow, i + 1, LIMIT);
+    }
+    if (problem != null) {
+      flowHint.setVisibility(GONE);
+      lines[2].setHint("Перенос или свой текст");
+    }
+    return problem;
   }
 
   LabelPrint snapshot() {
@@ -158,6 +188,7 @@ final class LabelPanel extends LinearLayout {
     locked = value;
     for (EditText f : lines) f.setEnabled(!locked);
     today.setEnabled(!locked);
+    example.setEnabled(!locked);
     scale.setEnabled(!locked);
     bold.setEnabled(!locked);
     setAlpha(locked ? .6f : 1f);

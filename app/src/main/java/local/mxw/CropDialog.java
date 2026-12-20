@@ -105,7 +105,7 @@ final class CropDialog extends Dialog {
   private final class Editor extends View {
     private final Pictures picture;
     private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-    private final RectF all = new RectF(), selection = new RectF();
+    private final RectF all = new RectF(), selection = new RectF(), destination = new RectF();
     private Frame box, start;
     private float k, downX, downY;
     private int edges;
@@ -114,18 +114,37 @@ final class CropDialog extends Dialog {
       super(c);
       this.picture = picture;
       set(f);
-      setContentDescription("Область обрезки");
+      setFocusable(true);
+      setClickable(true);
     }
 
     void set(Frame f) {
       box = f;
       invalidate();
       dimensions.setText(
-          (f.right - f.left)
-              + " × "
-              + (f.bottom - f.top)
-              + " пикс.    ·    Лента 384 × "
-              + (f.rows + Photo.TOP + Photo.BOTTOM));
+          getContext()
+              .getString(
+                  R.string.dimensions,
+                  f.right - f.left,
+                  f.bottom - f.top,
+                  f.rows + Photo.TOP + Photo.BOTTOM));
+      setContentDescription("Область обрезки. " + dimensions.getText());
+    }
+
+    @Override
+    public boolean performClick() {
+      super.performClick();
+      // Keyboard and TalkBack users can choose the same crop presets as touch users.
+      new android.app.AlertDialog.Builder(getContext())
+          .setTitle("Область обрезки")
+          .setItems(
+              new String[] {"Всё фото", "Квадрат", "4 × 3", "3 × 4"},
+              (dialog, item) -> {
+                int[] widths = {0, 1, 4, 3}, heights = {0, 1, 3, 4};
+                set(box.ratio(widths[item], heights[item]));
+              })
+          .show();
+      return true;
     }
 
     @Override
@@ -145,7 +164,8 @@ final class CropDialog extends Dialog {
       c.translate(getWidth() / 2f, getHeight() / 2f);
       c.rotate(90 * box.turn);
       float a = (box.turn & 1) == 0 ? w : h, b = (box.turn & 1) == 0 ? h : w;
-      c.drawBitmap(picture.original, null, new RectF(-a / 2, -b / 2, a / 2, b / 2), brush);
+      destination.set(-a / 2, -b / 2, a / 2, b / 2);
+      c.drawBitmap(picture.original, null, destination, brush);
       c.restoreToCount(saved);
       float l = x + box.left * k,
           r = x + box.right * k,
@@ -169,13 +189,13 @@ final class CropDialog extends Dialog {
       brush.setStrokeWidth(2 * unit);
       c.drawRect(selection, brush);
       brush.setStyle(Paint.Style.FILL);
-      for (float xx : new float[] {l, r})
-        for (float yy : new float[] {t, bt}) {
-          brush.setColor(paper);
-          c.drawCircle(xx, yy, 8 * unit, brush);
-          brush.setColor(mint);
-          c.drawCircle(xx, yy, 6 * unit, brush);
-        }
+      for (int i = 0; i < 4; i++) {
+        float xx = (i & 1) == 0 ? l : r, yy = i < 2 ? t : bt;
+        brush.setColor(paper);
+        c.drawCircle(xx, yy, 8 * unit, brush);
+        brush.setColor(mint);
+        c.drawCircle(xx, yy, 6 * unit, brush);
+      }
     }
 
     @Override
@@ -200,6 +220,15 @@ final class CropDialog extends Dialog {
           return true;
         case MotionEvent.ACTION_MOVE:
         case MotionEvent.ACTION_UP:
+          if (event.getActionMasked() == MotionEvent.ACTION_UP
+              && start != null
+              && edges == 0
+              && Math.hypot(x - downX, y - downY)
+                  < ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
+            set(start);
+            start = null;
+            return performClick();
+          }
           if (start != null && event.getPointerCount() == 1) {
             int min = Math.max(1, Math.round(dp(54) / k));
             set(

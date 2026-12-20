@@ -18,7 +18,7 @@ import android.widget.*;
 import java.util.*;
 import java.util.concurrent.*;
 
-public final class MainActivity extends Activity implements Link.Ui {
+public final class MainActivity extends Activity implements PrintSession.Screen {
   static final int INK = 0xff162e36,
       TEAL = 0xff006857,
       LIGHT = 0xffe1f3eb,
@@ -40,11 +40,36 @@ public final class MainActivity extends Activity implements Link.Ui {
   private Button connect, check, print, stop, photoTab, textTab, choose, rotate;
   private SeekBar density, tone;
   private CheckBox alternate;
-  private Link link;
+  private PrintSession session;
+  private static final int TEXT_LIMIT = 360;
+  private TextView textCount;
+  private Button fewer, moreCopies, copyCount;
+  private int copies = 1;
+  private Uri photoUri;
+  private float[] pendingFrame;
+  private int pendingTone = Photo.LIMIT;
+
+  private static final class Retained {
+    final PrintSession session;
+    final Pictures photo;
+    final Frame frame;
+
+    Retained(MainActivity a) {
+      session = a.session;
+      photo = a.photo;
+      frame = a.frame;
+    }
+  }
+
+  @Override
+  public Object onRetainNonConfigurationInstance() {
+    return new Retained(this);
+  }
+
   private byte[] pixels;
   private Bitmap proof;
   private boolean connected, busy, showPhoto = true, picking, loading, rendering;
-  private int revision;
+  private volatile int revision;
   private Pictures photo;
   private Frame frame;
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -110,6 +135,7 @@ public final class MainActivity extends Activity implements Link.Ui {
 
   Button button(String t, boolean primary, View.OnClickListener click) {
     Button b = new Button(this);
+    b.setMinWidth(0);
     b.setAllCaps(false);
     b.setText(t);
     b.setTextSize(15);
@@ -138,7 +164,7 @@ public final class MainActivity extends Activity implements Link.Ui {
 
           public void onProgressChanged(SeekBar bar, int v, boolean byUser) {
             if (bar == density) {
-              densityLabel.setText("Плотность печати   ·   " + (Wire.LOW + v));
+              densityLabel.setText(getString(R.string.density, Wire.LOW + v));
               if (byUser)
                 getPreferences(MODE_PRIVATE).edit().putInt("density", Wire.LOW + v).apply();
             } else if (bar == tone) {
@@ -166,9 +192,42 @@ public final class MainActivity extends Activity implements Link.Ui {
     v.setVisibility(show ? View.VISIBLE : View.GONE);
   }
 
+  private void setCopies(int n) {
+    if (busy) return;
+    copies = Math.max(1, Math.min(PrintSession.MAX_COPIES, n));
+    update();
+  }
+
+  private void chooseCopies() {
+    if (busy) return;
+    NumberPicker picker = new NumberPicker(this);
+    picker.setMinValue(1);
+    picker.setMaxValue(PrintSession.MAX_COPIES);
+    picker.setValue(copies);
+    picker.setWrapSelectorWheel(false);
+    new AlertDialog.Builder(this)
+        .setTitle(R.string.copy_picker)
+        .setView(picker)
+        .setPositiveButton(
+            android.R.string.ok,
+            (dialog, which) -> {
+              picker.clearFocus();
+              setCopies(picker.getValue());
+            })
+        .setNegativeButton(android.R.string.cancel, null)
+        .show();
+  }
+
   void update() {
+    enable(fewer, !busy && copies > 1);
+    enable(moreCopies, !busy && copies < PrintSession.MAX_COPIES);
+    enable(copyCount, !busy);
+    copyCount.setText(String.valueOf(copies));
+    copyCount.setContentDescription(getString(R.string.copies, copies));
+    print.setText(getString(R.string.print_many, copies));
+    print.setContentDescription(getString(R.string.print_description, copies));
     connect.setText(
-        current != null ? "Остановить поиск" : link == null ? "Найти MXW01" : "Отключить");
+        current != null ? "Остановить поиск" : !session.hasLink() ? "Найти MXW01" : "Отключить");
     enable(connect, !busy);
     enable(check, connected && !busy);
     enable(print, connected && !busy && pixels != null && !rendering && !loading);
@@ -178,7 +237,7 @@ public final class MainActivity extends Activity implements Link.Ui {
     enable(photoTab, !busy && !loading);
     enable(textTab, !busy && !loading);
     enable(labelTab, !busy && !loading);
-    enable(choose, !busy && !loading && current == null && (link == null || connected));
+    enable(choose, !busy && !loading && current == null && (!session.hasLink() || connected));
     enable(rotate, !busy && !loading && photo != null);
     boolean editing = showPhoto && frame != null && !loading;
     visible(editTools, editing);
@@ -191,8 +250,9 @@ public final class MainActivity extends Activity implements Link.Ui {
     preview.setEnabled(!busy && !loading);
     enable(tone, !busy && !loading);
     visible(stop, busy);
-    visible(print, !busy);
+    visible((View) print.getParent(), !busy);
     visible(text, !showPhoto && !showLabel);
+    visible(textCount, !showPhoto && !showLabel);
     visible(formatting, !showPhoto && !showLabel);
     visible(tools, showPhoto);
     visible(labelPanel, showLabel);
@@ -203,13 +263,15 @@ public final class MainActivity extends Activity implements Link.Ui {
     visible(preview, proof != null);
     choose.setText(loading ? "Загрузка…" : photo == null ? "Выбрать фото" : "Другое фото");
     tip.setText(
-        busy
+        busy || session.showResult()
             ? status.getText()
             : !connected
                 ? "Для печати подключите MXW01"
                 : loading || rendering
                     ? "Готовим изображение…"
-                    : pixels == null ? "Добавьте содержимое для печати" : "MXW01   ·   одна копия");
+                    : pixels == null
+                        ? "Добавьте содержимое для печати"
+                        : getString(R.string.copies, copies));
   }
 
   void tab(Button v, boolean active) {
@@ -239,12 +301,27 @@ public final class MainActivity extends Activity implements Link.Ui {
     if (frame != null) {
       preview.edit(photo, frame, false);
       queueRaster();
-    } else clear("Выберите снимок из галереи для предпросмотра");
+    } else if (photoUri != null) loadPhoto(photoUri, true);
+    else clear("Выберите снимок из галереи для предпросмотра");
   }
 
   @Override
   public void onCreate(Bundle b) {
     super.onCreate(b);
+    Retained retained = (Retained) getLastNonConfigurationInstance();
+    session = retained == null ? new PrintSession(getApplicationContext()) : retained.session;
+    if (retained != null) {
+      photo = retained.photo;
+      frame = retained.frame;
+    }
+    if (b != null) {
+      copies = Math.max(1, Math.min(PrintSession.MAX_COPIES, b.getInt("copies", 1)));
+      String uri = b.getString("photoUri");
+      if (uri != null) photoUri = Uri.parse(uri);
+      pendingFrame = b.getFloatArray("placement");
+      pendingTone = b.getInt("tone", Photo.LIMIT);
+      picking = b.getBoolean("picking");
+    }
     LinearLayout page = new LinearLayout(this);
     page.setOrientation(LinearLayout.VERTICAL);
     page.setBackgroundColor(PAPER);
@@ -256,7 +333,7 @@ public final class MainActivity extends Activity implements Link.Ui {
     root.addView(column);
     TextView brand = title("MiniPrint", 29, INK);
     brand.setTypeface(Typeface.DEFAULT_BOLD);
-    TextView version = title("MXW01    /    0.0.1", 12, TEAL);
+    TextView version = title(getString(R.string.version, BuildConfig.VERSION_NAME), 12, TEAL);
     version.setGravity(Gravity.END);
     pair(brand, version, 0);
     status = label("Нет подключения", 15, GREY, 6);
@@ -269,7 +346,7 @@ public final class MainActivity extends Activity implements Link.Ui {
                 stopScan();
                 choices.removeAllViews();
                 state("Поиск остановлен", false, false);
-              } else if (link != null) link.close("Нет подключения");
+              } else if (session.hasLink()) session.disconnect("Нет подключения");
               else find();
             });
     check =
@@ -277,7 +354,7 @@ public final class MainActivity extends Activity implements Link.Ui {
             "Состояние",
             false,
             v -> {
-              if (link != null) link.run(null, false);
+              if (session.hasLink()) session.check();
             });
     pair(connect, check, 12);
     choices = new LinearLayout(this);
@@ -308,9 +385,11 @@ public final class MainActivity extends Activity implements Link.Ui {
     text.setMinLines(2);
     text.setMaxLines(5);
     text.setHint("Введите текст");
-    text.setFilters(new InputFilter[] {new InputFilter.LengthFilter(360)});
+    // Validate without silently discarding part of a paste.
     text.setGravity(Gravity.TOP | Gravity.START);
     add(text, 8);
+    textCount = label("", 12, GREY, 3);
+    textCount.setGravity(Gravity.END);
     formatting = new TextPanel(this, text, this::queueText);
     add(formatting, 12);
     size = label("", 13, GREY, 16);
@@ -358,7 +437,7 @@ public final class MainActivity extends Activity implements Link.Ui {
         Math.min(
             Wire.HIGH,
             Math.max(Wire.LOW, getPreferences(MODE_PRIVATE).getInt("density", Wire.NORMAL)));
-    densityLabel = label("Плотность печати   ·   " + saved, 15, INK, 10);
+    densityLabel = label(getString(R.string.density, saved), 15, INK, 10);
     densityLabel.setTypeface(Typeface.DEFAULT_BOLD);
     density = slider(Wire.HIGH - Wire.LOW, saved - Wire.LOW, "Плотность печати");
     label("От 50 до 100. Влияет на насыщенность отпечатка на бумаге.", 13, GREY, 0);
@@ -380,7 +459,7 @@ public final class MainActivity extends Activity implements Link.Ui {
     LinearLayout content = column;
     column = more;
     alternate = new CheckBox(this);
-    alternate.setText("Совместимость · CRC + FF для A9 и AD");
+    alternate.setText(R.string.compatibility);
     alternate.setTextColor(INK);
     alternate.setTextSize(14);
     add(alternate, 4);
@@ -400,19 +479,33 @@ public final class MainActivity extends Activity implements Link.Ui {
     tip.setGravity(Gravity.CENTER);
     print =
         button(
-            "Напечатать одну копию",
+            getString(R.string.print_one),
             true,
             v -> {
               if (!busy && connected && pixels != null && !rendering && !loading)
-                link.run(pixels, alternate.isChecked(), Wire.LOW + density.getProgress());
+                session.print(
+                    pixels, alternate.isChecked(), Wire.LOW + density.getProgress(), copies);
             });
-    add(print, 6);
+    LinearLayout row = new LinearLayout(this);
+    fewer = button("−", false, v -> setCopies(copies - 1));
+    moreCopies = button("+", false, v -> setCopies(copies + 1));
+    fewer.setContentDescription(getString(R.string.less_copies));
+    moreCopies.setContentDescription(getString(R.string.more_copies));
+    copyCount = button("", false, v -> chooseCopies());
+    copyCount.setTextSize(17);
+    row.addView(fewer, new LinearLayout.LayoutParams(dp(48), dp(48)));
+    row.addView(copyCount, new LinearLayout.LayoutParams(0, dp(48), 1));
+    row.addView(moreCopies, new LinearLayout.LayoutParams(dp(48), dp(48)));
+    LinearLayout.LayoutParams action = new LinearLayout.LayoutParams(0, -2, 2.4f);
+    action.leftMargin = dp(6);
+    row.addView(print, action);
+    add(row, 6);
     stop =
         button(
             "Остановить",
             false,
             v -> {
-              if (link != null) link.cancel();
+              if (session.hasLink()) session.cancel();
             });
     add(stop, 6);
     column = content;
@@ -427,8 +520,15 @@ public final class MainActivity extends Activity implements Link.Ui {
           }
         });
     text.setId(R.id.print_text);
-    text.setText("MiniPrint  0.0.1\nMXW01  /  Тест  →");
+    text.setText(getString(R.string.test_print, BuildConfig.VERSION_NAME));
+    if (frame != null) {
+      tone.setProgress(pendingTone);
+      int percentage = Math.round(frame.scale * 100);
+      zoom.setProgress(percentage - 25);
+      zoomLabel.setText(getString(R.string.zoom, percentage));
+    }
     select(b != null && b.getBoolean("photo", false), b == null || b.getBoolean("label", false));
+    session.attach(this);
     setContentView(page);
     if (Build.VERSION.SDK_INT >= 35)
       page.setOnApplyWindowInsetsListener(
@@ -447,6 +547,11 @@ public final class MainActivity extends Activity implements Link.Ui {
   protected void onSaveInstanceState(Bundle out) {
     out.putBoolean("photo", showPhoto);
     out.putBoolean("label", showLabel);
+    out.putInt("copies", copies);
+    out.putBoolean("picking", picking);
+    if (photoUri != null) out.putString("photoUri", photoUri.toString());
+    out.putFloatArray("placement", frame == null ? pendingFrame : frame.save());
+    out.putInt("tone", frame == null ? pendingTone : tone.getProgress());
     super.onSaveInstanceState(out);
   }
 
@@ -478,7 +583,19 @@ public final class MainActivity extends Activity implements Link.Ui {
     if (request != PICK) return;
     picking = false;
     if (result != RESULT_OK || intent == null || intent.getData() == null) return;
-    Uri uri = intent.getData();
+    loadPhoto(intent.getData(), false);
+  }
+
+  private void loadPhoto(Uri uri, boolean restore) {
+    photoUri = uri;
+    if (!restore) {
+      pendingFrame = null;
+      pendingTone = Photo.LIMIT;
+    }
+    final float[] saved = pendingFrame;
+    final int savedTone = pendingTone;
+    photo = null;
+    frame = null;
     loading = true;
     revision++;
     rendering = false;
@@ -488,14 +605,14 @@ public final class MainActivity extends Activity implements Link.Ui {
         () -> {
           try {
             Pictures picture = new Pictures(getContentResolver(), uri);
-            Frame initial = picture.initial();
+            Frame initial = Frame.restore(saved, picture.initial());
             h.post(
                 () -> {
                   if (isDestroyed()) return;
                   photo = picture;
                   loading = false;
-                  tone.setProgress(Photo.LIMIT);
-                  place(initial);
+                  tone.setProgress(savedTone);
+                  restorePlacement(initial);
                 });
           } catch (Exception | OutOfMemoryError failure) {
             h.post(
@@ -504,7 +621,11 @@ public final class MainActivity extends Activity implements Link.Ui {
                   loading = false;
                   photo = null;
                   frame = null;
-                  clear("Не удалось открыть фото. Выберите другой файл.");
+                  photoUri = null;
+                  clear(
+                      restore
+                          ? getString(R.string.reload)
+                          : "Не удалось открыть фото. Выберите другой файл.");
                 });
           }
         });
@@ -521,9 +642,13 @@ public final class MainActivity extends Activity implements Link.Ui {
 
   void place(Frame f) {
     if (busy || !showPhoto || loading || photo == null) return;
+    restorePlacement(f);
+  }
+
+  private void restorePlacement(Frame f) {
     frame = f;
     int percent = Math.round(100 * f.scale);
-    zoomLabel.setText("Масштаб   ·   " + percent + "%");
+    zoomLabel.setText(getString(R.string.zoom, percent));
     if (zoom.getProgress() != percent - 25) zoom.setProgress(percent - 25);
     preview.edit(photo, frame, true);
     queueRaster();
@@ -546,6 +671,7 @@ public final class MainActivity extends Activity implements Link.Ui {
     final Frame layout = frame;
     worker.execute(
         () -> {
+          if (request != revision) return;
           byte[] bits = input.render(layout, shift);
           h.post(
               () -> {
@@ -575,6 +701,19 @@ public final class MainActivity extends Activity implements Link.Ui {
     revision++;
     h.removeCallbacks(typePreview);
     pixels = null;
+    String problem = null;
+    if (showLabel) problem = labelPanel.validateLengths();
+    else {
+      int n = text.length();
+      textCount.setText(getString(R.string.counter, n, TEXT_LIMIT));
+      textCount.setTextColor(n > TEXT_LIMIT ? 0xffa22022 : GREY);
+      if (n > TEXT_LIMIT) problem = getString(R.string.too_long, TEXT_LIMIT);
+    }
+    if (problem != null) {
+      rendering = false;
+      clear(problem);
+      return;
+    }
     if (!showLabel && text.getText().toString().trim().isEmpty()) {
       rendering = false;
       clear("Добавьте текст");
@@ -593,6 +732,7 @@ public final class MainActivity extends Activity implements Link.Ui {
       final LabelPrint label = labelPanel.snapshot();
       worker.execute(
           () -> {
+            if (request != revision) return;
             LabelPrint.Result result = label.render();
             h.post(
                 () -> {
@@ -609,6 +749,7 @@ public final class MainActivity extends Activity implements Link.Ui {
     final String content = text.getText().toString();
     worker.execute(
         () -> {
+          if (request != revision) return;
           byte[] bits = selected.render(content);
           h.post(
               () -> {
@@ -677,11 +818,10 @@ public final class MainActivity extends Activity implements Link.Ui {
                       name + "  ·  " + address.substring(address.length() - 5) + "  /  Подключить",
                       false,
                       v -> {
-                        if (link != null) return;
+                        if (session.hasLink()) return;
                         stopScan();
                         choices.removeAllViews();
-                        link = new Link(MainActivity.this);
-                        link.open(MainActivity.this, d);
+                        session.connect(MainActivity.this, d);
                       });
               choices.addView(b, new LinearLayout.LayoutParams(-1, -2));
               status.setText("Выберите свой принтер");
@@ -739,12 +879,6 @@ public final class MainActivity extends Activity implements Link.Ui {
     if (!label.startsWith("Передача")) android.util.Log.i("MiniPrint", label);
   }
 
-  public void closed(String reason) {
-    link = null;
-    event(reason);
-    state(reason, false, false);
-  }
-
   @Override
   protected void onStop() {
     super.onStop();
@@ -752,12 +886,15 @@ public final class MainActivity extends Activity implements Link.Ui {
       stopScan();
       state("Поиск остановлен", false, false);
     }
-    if (!picking && link != null) link.close("Связь закрыта при выходе");
+    if (!picking && !session.printing() && !isChangingConfigurations())
+      session.disconnect("Связь закрыта при выходе");
   }
 
   @Override
   protected void onDestroy() {
-    if (link != null) link.close("Соединение закрыто");
+    session.attach(null);
+    if (!isChangingConfigurations()) session.disconnect("Соединение закрыто");
+    revision++;
     h.removeCallbacksAndMessages(null);
     worker.shutdownNow();
     super.onDestroy();

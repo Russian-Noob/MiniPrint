@@ -16,7 +16,7 @@ final class TextPrint {
   static final Layout.Alignment[] ALIGN = {
     Layout.Alignment.ALIGN_NORMAL, Layout.Alignment.ALIGN_CENTER, Layout.Alignment.ALIGN_OPPOSITE
   };
-  static final int[] GRAVITY = {Gravity.LEFT, Gravity.CENTER_HORIZONTAL, Gravity.RIGHT};
+  static final int[] GRAVITY = {Gravity.START, Gravity.CENTER_HORIZONTAL, Gravity.END};
   final int family, weight, side, size;
 
   TextPrint(int family, int weight, int side, int size) {
@@ -72,7 +72,6 @@ final class TextPrint {
     return StaticLayout.Builder.obtain(text, 0, text.length(), p, Wire.WIDTH - 2 * MARGIN)
         .setAlignment(ALIGN[side])
         .setTextDirection(TextDirectionHeuristics.LTR)
-        .setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE)
         .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
         .setIncludePad(true)
         .build();

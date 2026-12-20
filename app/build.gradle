@@ -1,22 +1,26 @@
-plugins { id 'com.android.application' version '8.7.3' }
+plugins { id 'com.android.application' version '9.5.3' }
 android {
-    namespace 'local.mxw'
-    compileSdk 35
-    buildToolsVersion '35.0.1'
+    namespace = 'local.mxw'
+    compileSdk = 35
+    buildToolsVersion = '36.0.0'
     defaultConfig {
-        applicationId 'local.mxw'
-        minSdk 24
-        targetSdk 35
-        versionCode 8
-        versionName '0.0.1'
+        applicationId = 'local.mxw'
+        minSdk = 24
+        targetSdk = 35
+        versionCode = 9
+        versionName = '0.0.2'
     }
+    buildFeatures { buildConfig = true }
+    testOptions { unitTests.includeAndroidResources = true }
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 }
 
 dependencies {
+    compileOnly 'androidx.annotation:annotation:1.11.0'
+    implementation 'androidx.exifinterface:exifinterface:1.4.2'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
 }

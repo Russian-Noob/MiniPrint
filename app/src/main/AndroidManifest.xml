@@ -6,11 +6,11 @@
     <!-- BLE scanning only through Android 11. The paired coarse/fine rule starts on Android 12. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30"
         tools:ignore="CoarseFineLocation"/>
-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="s"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
-    <application android:allowBackup="false" android:icon="@drawable/roll" android:label="MiniPrint"
+    <application android:allowBackup="false" android:dataExtractionRules="@xml/backup_rules" android:fullBackupContent="false" android:icon="@drawable/roll" android:label="@string/app_name"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
-        <activity android:name="local.mxw.MainActivity" android:screenOrientation="portrait" android:exported="true" android:windowSoftInputMode="adjustResize">
+        <activity android:name="local.mxw.MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

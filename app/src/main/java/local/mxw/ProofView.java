@@ -5,6 +5,8 @@ import android.graphics.*;
 import android.view.*;
 
 /** Shows the exact printer dots when stationary. Use the same placement while dragging. */
+// Created only in Java with required collaborators. No XML inflation.
+@android.annotation.SuppressLint("ViewConstructor")
 final class ProofView extends View {
   interface Change {
     void moved(Frame frame);

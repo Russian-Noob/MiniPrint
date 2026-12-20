@@ -10,6 +10,8 @@ import android.view.*;
 import android.widget.*;
 
 /** One formatting preset for the complete ticket. */
+// Created only in Java with required collaborators. No XML inflation.
+@android.annotation.SuppressLint("ViewConstructor")
 final class TextPanel extends LinearLayout {
   private final MainActivity owner;
   private final SharedPreferences preferences;
@@ -128,7 +130,7 @@ final class TextPanel extends LinearLayout {
             v.setTypeface(TextPrint.face(fontIndex, weightIndex));
             v.setTextSize(18);
             TextPrint.thickness(v.getPaint(), weightIndex);
-            v.setText(names[i] + "   ·   Яя 123");
+            v.setText(owner.getString(R.string.font_sample, names[i]));
             return v;
           }
         };
@@ -164,15 +166,15 @@ final class TextPanel extends LinearLayout {
   }
 
   private void showSize() {
-    size.setText("Размер   ·   " + style.size + " пикс.");
+    size.setText(owner.getString(R.string.size_px, style.size));
     scale.setProgress(style.size - TextPrint.MIN_SIZE);
     owner.enable(minus, !locked && style.size > TextPrint.MIN_SIZE);
     owner.enable(plus, !locked && style.size < TextPrint.MAX_SIZE);
   }
 
   private void showStyle() {
-    font.setText(TextPrint.FONTS[style.family] + " ▾");
-    weight.setText(TextPrint.WEIGHTS[style.weight] + " ▾");
+    font.setText(owner.getString(R.string.dropdown, TextPrint.FONTS[style.family]));
+    weight.setText(owner.getString(R.string.dropdown, TextPrint.WEIGHTS[style.weight]));
     font.setTypeface(TextPrint.face(style.family, 0));
     weight.setTypeface(TextPrint.face(0, style.weight));
     TextPrint.thickness(weight.getPaint(), style.weight);

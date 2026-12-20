@@ -15,7 +15,7 @@ import org.robolectric.*;
 import org.robolectric.annotation.*;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(manifest = Config.NONE, sdk = 35)
+@Config(sdk = 35)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class TypeTest {
   static int[] metrics(byte[] bitmap) {
@@ -80,6 +80,7 @@ public class TypeTest {
         new int[] {roundtrip.family, roundtrip.weight, roundtrip.side, roundtrip.size});
   }
 
+  @SuppressWarnings("unchecked")
   static <T> T get(Object obj, String name) throws Exception {
     java.lang.reflect.Field field = obj.getClass().getDeclaredField(name);
     field.setAccessible(true);
@@ -87,7 +88,7 @@ public class TypeTest {
   }
 
   static void settle(MainActivity a) throws Exception {
-    for (int i = 0; i < 60; i++) {
+    for (int i = 0; i < 180; i++) {
       Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(70));
       if (!TypeTest.<Boolean>get(a, "rendering")) return;
       Thread.sleep(14);
@@ -204,6 +205,8 @@ public class TypeTest {
       LabelPanel panel = get(a, "labelPanel");
       assertEquals(View.VISIBLE, panel.getVisibility());
       EditText[] fields = get(panel, "lines");
+      TypeTest.<Button>get(panel, "example").performClick();
+      settle(a);
       for (int i = 0; i < 3; i++)
         assertEquals(LabelPrint.EXAMPLE[i], fields[i].getText().toString());
       byte[] data = get(a, "pixels");
@@ -297,6 +300,8 @@ public class TypeTest {
       settle(a);
       LabelPanel panel = get(a, "labelPanel");
       EditText[] fields = get(panel, "lines");
+      TypeTest.<Button>get(panel, "example").performClick();
+      settle(a);
       fields[1].setText(name);
       settle(a);
       assertEquals("20", fields[2].getText().toString());

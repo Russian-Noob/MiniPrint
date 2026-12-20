@@ -16,3 +16,4 @@ signing.properties
 *.log
 .DS_Store
 Thumbs.db
+/outputs/

@@ -10,7 +10,7 @@ import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(manifest = Config.NONE, sdk = 35)
+@Config(sdk = 35)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class PhotoTest {
   private static boolean dot(byte[] bits, int x, int y) {

@@ -97,6 +97,8 @@ public final class Wire {
     }
   }
 
+  private static final int HOT = 50;
+
   static String blocked(byte[] b) {
     if (opcode(b) != 0xa1 || u(b[4]) < 7) return "Неполный ответ A1";
     if (b[12] != 0) {
@@ -114,7 +116,7 @@ public final class Wire {
       }
     }
     if (b[6] != 0) return "Принтер занят";
-    if (u(b[10]) >= 50) return "Дайте принтеру остыть";
+    if (u(b[10]) >= HOT) return "Дайте принтеру остыть";
     return null;
   }
 
@@ -166,6 +168,7 @@ public final class Wire {
     }
 
     void receive(byte[] b) {
+      if (phase == Phase.DONE || phase == Phase.ERROR) return;
       int flow = flow(b);
       if (flow != 0) {
         paused = flow < 0;
@@ -181,7 +184,11 @@ public final class Wire {
           String why = blocked(b);
           if (why != null) fail(why);
           else phase = data == null ? Phase.DONE : Phase.DENSITY;
-        } else if (u(b[4]) >= 7 && b[12] != 0) fail(blocked(b));
+        } else if (u(b[4]) >= 7) {
+          // Busy is expected during a job. Keep the same thermal cutoff as the preflight.
+          if (b[12] != 0) fail(blocked(b));
+          else if (u(b[10]) >= HOT) fail("Дайте принтеру остыть");
+        }
       } else if (op == 0xa9 && phase == Phase.ACK) {
         if (u(b[4]) < 1 || b[6] != 0) fail("Принтер отклонил задание A9");
         else phase = Phase.PIXELS;

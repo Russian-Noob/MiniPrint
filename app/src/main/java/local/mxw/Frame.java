@@ -13,6 +13,20 @@ final class Frame {
     return new Frame(w, h, turn, 0, 0, w, h, 1, Wire.WIDTH / 2f, Float.NaN);
   }
 
+  float[] save() {
+    return new float[] {width, height, turn, left, top, right, bottom, scale, cx, cy};
+  }
+
+  static Frame restore(float[] v, Frame original) {
+    if (v == null || v.length != 10) return original;
+    int turn = (int) v[2];
+    if (v[0] != ((turn & 1) == 0 ? original.width : original.height)
+        || v[1] != ((turn & 1) == 0 ? original.height : original.width)) return original;
+    return new Frame(
+        (int) v[0], (int) v[1], turn, (int) v[3], (int) v[4], (int) v[5], (int) v[6], v[7], v[8],
+        v[9]);
+  }
+
   private Frame(
       int w, int h, int rotation, int l, int t, int r, int b, float zoom, float x, float y) {
     if (l < 0 || r > w || l >= r || t < 0 || b > h || t >= b)
