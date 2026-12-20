@@ -77,8 +77,23 @@ function label(){
  })
  return mono(g)
 }
+const textLimit=size=>Math.round(4992/size)
+const note=$('note')
+const lengthOf=s=>Array.from(s).length
+note.addEventListener('beforeinput',e=>{
+ if(e.inputType.startsWith('insert')&&note.selectionStart===note.selectionEnd&&
+    lengthOf(note.value)>=textLimit(sizes[1])&&!e.isComposing)e.preventDefault()
+})
+note.addEventListener('input',()=>{
+ // Remove only excess inserted characters, preserving text after the caret.
+ const end=note.selectionEnd
+ const suffix=note.value.slice(end)
+ const room=Math.max(0,textLimit(sizes[1])-lengthOf(suffix))
+ const prefix=Array.from(note.value.slice(0,end))
+ if(prefix.length>room)note.setRangeText('',prefix.slice(0,room).join('').length,end,'end')
+})
 function text(){
- const n=sizes[1], max=Math.round(4992/n), s=$('note').value,len=Array.from(s).length
+ const n=sizes[1], max=textLimit(n), s=note.value,len=lengthOf(s)
  $('count').textContent=len+' / '+max
  if(len>max){valid=false;msg('Уменьшите шрифт или удалите лишние символы.');return canvas(120).canvas}
  if(!s.trim())valid=false
@@ -123,7 +138,22 @@ function select(i){
 document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>select(i))
 fields.forEach(f=>f.maxLength=96)
 $('first').oninput=()=>offset=null
-$('size').oninput=e=>sizes[mode]=+e.target.value
+$('size').oninput=e=>{
+ let size=+e.target.value
+ if(mode===1){
+  const len=lengthOf(note.value)
+  while(size>+e.target.min&&textLimit(size)<len)size--
+  if(size!==+e.target.value){
+   e.target.value=size
+   e.stopPropagation()
+   sizes[1]=size
+   render()
+   msg('Чтобы увеличить шрифт, сократите текст.')
+   return
+  }
+ }
+ sizes[mode]=size
+}
 $('bold').onclick=()=>{bold[mode]=!bold[mode];select(mode)}
 $('editor').oninput=e=>{if(e.target.type!=='file')render()}
 $('density').oninput=render
