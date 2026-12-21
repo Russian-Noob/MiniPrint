@@ -1,12 +1,13 @@
+import {icons,frames,decoration,paintIcon,paintFrame} from './decor.js'
 import {sortable} from './sortable.js'
 import qrcode from './qrcode.js'
 import {raster} from './printer.js'
 
 const $=id=>document.getElementById(id)
-const types={text:'Текст',date:'Дата',photo:'Фото',qr:'QR-код'}
+const types={text:'Текст',date:'Дата',photo:'Фото',qr:'QR-код',icon:'Значок'}
 const encoder=new TextEncoder()
 qrcode.stringToBytes=s=>Array.from(encoder.encode(s))
-const defaults={size:40,bold:false,align:'center',photoSize:100,qrScale:6}
+const defaults={icon:'none',side:'left',frame:'none',size:40,bold:false,align:'center',photoSize:100,qrScale:6}
 const empty=()=>({...defaults,type:'text',text:'',days:0,fixed:'',qr:'',photo:''})
 const pictures=new WeakMap()
 const codes=new WeakMap()
@@ -26,6 +27,8 @@ function checkTemplate(pair){
  if(typeof name!=='string'||!name.trim()||name.length>96||!t||
     !Number.isInteger(t.size)||t.size<16||t.size>40||typeof t.bold!=='boolean'||
     !Array.isArray(t.rows)||!t.rows.length||t.rows.length>32)throw Error()
+ if(t.frame===undefined)t.frame='none'
+ if(typeof t.frame!=='string'||!Object.hasOwn(frames,t.frame))throw Error()
  for(const r of t.rows){
   if(!r||typeof r.type!=='string'||!Object.hasOwn(types,r.type)||
      !Number.isInteger(r.days)||Math.abs(r.days)>3650||
@@ -35,6 +38,8 @@ function checkTemplate(pair){
   // Legacy templates stored a single font size and weight.
   for(const [key,value] of Object.entries({...defaults,size:t.size,bold:t.bold}))
    if(r[key]===undefined)r[key]=value
+  if(typeof r.icon!=='string'||!Object.hasOwn(icons,r.icon)||(r.type==='icon'&&r.icon==='none')||
+     !['left','right'].includes(r.side)||typeof r.frame!=='string'||!Object.hasOwn(frames,r.frame))throw Error()
   if(!Number.isInteger(r.size)||r.size<16||r.size>96||typeof r.bold!=='boolean'||
      !['left','center','right'].includes(r.align)||
      !Number.isInteger(r.photoSize)||r.photoSize<10||r.photoSize>100||
@@ -47,20 +52,22 @@ function checkTemplate(pair){
  }
 }
 
-function qrMetrics(r){
+const padding=frame=>frame==='none'?0:frame==='double'?14:10
+const contentWidth=(r,outer)=>384-2*(padding(outer.frame)+padding(r.frame))
+function qrMetrics(r,outer){
  const qr=r.qr.trim()&&encoder.encode(r.qr).length<=512?codeFor(r):null
  const cells=qr?qr.getModuleCount()+8:29
- const max=Math.floor(384/cells)
+ const max=Math.floor(contentWidth(r,outer)/cells)
  const scale=Math.min(r.qrScale,max)
  return {qr,max,scale,height:cells*scale}
 }
 
-function formatControls(r,index,render){
+function formatControls(r,index,render,outer){
  const bar=document.createElement('div')
  bar.className='moduleFormat'
- const isText=r.type==='text'||r.type==='date'
+ const isText=['text','date','icon'].includes(r.type)
  const key=isText?'size':r.type==='photo'?'photoSize':'qrScale'
- const title=isText?'Шрифт':r.type==='photo'?'Размер фото':'Размер QR'
+ const title=r.type==='icon'?'Размер':isText?'Шрифт':r.type==='photo'?'Размер фото':'Размер QR'
  const slider=document.createElement('input'),out=document.createElement('output')
  slider.type='range'
  slider.className=key
@@ -74,7 +81,7 @@ function formatControls(r,index,render){
  line.append(label,slider,out)
  bar.append(line)
  function update(){
-  const metrics=key==='qrScale'?qrMetrics(r):null
+  const metrics=key==='qrScale'?qrMetrics(r,outer):null
   slider.min=isText?16:metrics?3:10
   slider.max=isText?96:metrics?metrics.max:100
   slider.value=r[key]
@@ -102,6 +109,7 @@ function formatControls(r,index,render){
    align.add(new Option(name,key))
   align.value=r.align
   align.oninput=()=>r.align=align.value
+  weight.hidden=r.type==='icon'
   tools.append(weight,align)
   const fit=document.createElement('p')
   fit.className='fitNote'
@@ -113,6 +121,15 @@ function formatControls(r,index,render){
 
 export function modules({canvas,mono,date,render,select,getSetting,saveSetting,msg}){
  let rows=[empty()]
+ const outer={frame:'none'}
+ const formats=new WeakMap()
+ function outerPicker(){
+  $('moduleFrame').replaceChildren(decoration(outer,()=>{
+   for(const r of rows)formats.get(r)?.update()
+   render()
+  },true))
+ }
+ outerPicker()
  const saved=new Map()
  function refresh(){
   $('modSaved').replaceChildren(new Option('Шаблоны',''),...[...saved.keys()].map(k=>new Option(k,k)))
@@ -159,8 +176,12 @@ export function modules({canvas,mono,date,render,select,getSetting,saveSetting,m
     const field=document.createElement(r.type==='qr'?'textarea':'input')
     field.setAttribute('aria-label',types[r.type]+' · строка '+(i+1))
     value.append(field)
-    const format=formatControls(r,i,render)
-    if(r.type==='date'){
+    const format=formatControls(r,i,render,outer)
+    formats.set(r,format)
+    if(r.type==='icon'){
+     field.remove()
+     if(r.icon==='none')r.icon='heart'
+    }else if(r.type==='date'){
      const choice=document.createElement('select')
      choice.setAttribute('aria-label','Режим даты')
      choice.add(new Option('Автодата','auto'));choice.add(new Option('Конкретная дата','fixed'))
@@ -222,7 +243,7 @@ export function modules({canvas,mono,date,render,select,getSetting,saveSetting,m
       value.append(hint)
      }
     }
-    value.append(format.bar)
+    value.append(format.bar,decoration(r,()=>{format.update();render()}))
    }
    editor()
    return box
@@ -247,20 +268,22 @@ export function modules({canvas,mono,date,render,select,getSetting,saveSetting,m
   return g.canvas
  }
  function draw(){
-  let height=0,start=0,error=''
+  const border=padding(outer.frame)
+  let height=border,start=0,error=''
   const cuts=[]
   const layout=rows.map((r,i)=>{
    const fail=text=>{error||='Строка '+(i+1)+'. '+text}
+   const pad=padding(r.frame),width=contentWidth(r,outer)
    let h=40,image,qr,scale,text=''
    if(r.type==='photo'){
     if(r.photo)image=photoPage(r)
     if(!image?.hasInk)fail('Выберите фото с видимым содержимым.')
     if(image){
-     h=Math.max(1,Math.round(image.height*r.photoSize/100))
-     if(r.photoSize!==100){
-      const resized=canvas(h),width=Math.round(384*r.photoSize/100)
+     h=Math.max(1,Math.round(image.height*r.photoSize/100*width/384))
+     if(r.photoSize!==100||width!==384){
+      const resized=canvas(h),scaled=Math.round(width*r.photoSize/100)
       resized.imageSmoothingQuality='high'
-      resized.drawImage(image,Math.floor((384-width)/2),0,width,h)
+      resized.drawImage(image,Math.floor((384-scaled)/2),0,scaled,h)
       image=mono(resized,true)
       if(!image.hasInk)fail('Увеличьте размер фото.')
      }
@@ -269,17 +292,21 @@ export function modules({canvas,mono,date,render,select,getSetting,saveSetting,m
     if(!r.qr.trim())fail('Введите ссылку или текст для QR-кода.')
     else if(encoder.encode(r.qr).length>512)fail('Сократите QR-код до 512 байт.')
     else{
-     const metrics=qrMetrics(r)
+     const metrics=qrMetrics(r,outer)
      qr=metrics.qr;scale=metrics.scale;h=metrics.height
     }
    }else if(r.type==='date'){
     if(r.fixed===null||!Number.isInteger(r.days)||Math.abs(r.days)>3650)fail('Проверьте дату.')
     else text=r.fixed?r.fixed.split('-').reverse().join('.'):date(r.days)
-   }else text=r.text.trim()
+   }else if(r.type==='text')text=r.text.trim()
    if(r.type==='text'||r.type==='date')h=Math.max(40,r.size)
-   if(height-start+h>1024){cuts.push(height);start=height}
-   const y=height; height+=h
+   if(r.type==='icon')h=r.size+8
+   const rowHeight=h+2*pad
+   const lastMargin=i===rows.length-1?border:0
+   if(height-start+rowHeight+lastMargin>1024){cuts.push(height);start=height}
+   const y=height+pad; height+=rowHeight
    return g=>{
+    if(pad)paintFrame(g,r.frame,y-pad,rowHeight,border)
     if(image)g.drawImage(image,0,y)
     if(qr){
      const n=qr.getModuleCount(),left=Math.floor((384-n*scale)/2)
@@ -288,24 +315,36 @@ export function modules({canvas,mono,date,render,select,getSetting,saveSetting,m
     }
     const fit=$('moduleRows').children[i].querySelector('.fitNote')
     if(fit)fit.hidden=true
-    if(!text)return
+    const icon=['icon','text','date'].includes(r.type)&&r.icon!=='none'
+    const left=8+pad+border
+    if(!text){
+     if(icon){
+      const size=Math.min(r.size,h-4)
+      paintIcon(g,r.icon,{left,center:(384-size)/2,right:384-left-size}[r.align],y+(h-size)/2,size)
+     }
+     return
+    }
     for(let n=r.size;n>=16;n--){
      g.font=(r.bold?'bold ':'')+n+'px Arial'
      const m=g.measureText(text)
-     if(m.width>368||m.actualBoundingBoxAscent+m.actualBoundingBoxDescent>h-2)continue
+     const size=Math.min(n,h-4),gap=icon?size+6:0,total=m.width+gap
+     if(total>width-16||m.actualBoundingBoxAscent+m.actualBoundingBoxDescent>h-2)continue
      if(n<r.size){
       fit.textContent='Чтобы строка поместилась, размер уменьшен до '+n+'.'
       fit.hidden=false
      }
-     g.textAlign=r.align
-     const x={left:8,center:192,right:376}[r.align]
-     g.fillText(text,x,y+h/2+(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2)
+     g.textAlign='left'
+     const x={left,center:(384-total)/2,right:384-left-total}[r.align]
+     if(icon)paintIcon(g,r.icon,r.side==='left'?x:x+total-size,y+(h-size)/2,size)
+     g.fillText(text,x+(r.side==='left'?gap:0),y+h/2+(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2)
      return
     }
     fail('Сократите текст, чтобы он поместился в строку.')
    }
   })
+  height+=border
   const g=canvas(height)
+  if(border)paintFrame(g,outer.frame,0,height)
   for(const paint of layout)paint(g)
   const page=mono(g)
   page.cuts=cuts
@@ -321,17 +360,18 @@ export function modules({canvas,mono,date,render,select,getSetting,saveSetting,m
   // Save only the visible type, never hidden content from an earlier choice.
   const snapshot=rows.map(r=>{
    const copy={...empty(),type:r.type,size:r.size,bold:r.bold,align:r.align,
-    photoSize:r.photoSize,qrScale:r.qrScale}
+    photoSize:r.photoSize,qrScale:r.qrScale,frame:r.frame,icon:r.icon,side:r.side}
    if(r.type==='date'){copy.days=r.fixed?0:r.days;copy.fixed=r.fixed}
    else copy[r.type]=r[r.type]
    return copy
   })
-  saved.set(name,{size:40,bold:false,rows:snapshot})
+  saved.set(name,{frame:outer.frame,size:40,bold:false,rows:snapshot})
   persist();$('modSaved').value=name
  }
  $('modSaved').onchange=e=>{
   const t=saved.get(e.target.value)
   if(!t)return
+  outer.frame=t.frame;outerPicker()
   rows=t.rows.map(r=>({...r}))
   redraw();select(4)
  }
