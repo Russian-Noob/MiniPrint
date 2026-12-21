@@ -1,3 +1,4 @@
+import {modules} from './modules.js'
 import {Printer,raster} from './printer.js'
 const $=id=>document.getElementById(id)
 document.querySelectorAll('i').forEach(i=>i.outerHTML='<svg><use href="icons.svg#'+i.textContent+'"/></svg>')
@@ -170,12 +171,15 @@ function pictures(){
   })
  })
 }
+function boundaries(c){
+ return c.cuts??Array.from({length:Math.ceil(c.height/1024)-1},(_,i)=>(i+1)*1024)
+}
 function markParts(){
  const marks=[]
  let count=0
  for(const c of $('paper').children){
-  count+=Math.ceil(c.height/1024)
-  for(let row=1024;row<c.height;row+=1024){
+  count+=boundaries(c).length+1
+  for(const row of boundaries(c)){
    const line=document.createElement('span')
    line.style.top=(c.offsetTop+$('paper').offsetTop+c.clientHeight*row/c.height)+'px'
    marks.push(line)
@@ -202,7 +206,11 @@ function render(){
  percent('light','lightValue',(+$('light').value+100)/2)
  const p=$('paper')
  if(mode===3&&!pages.length)valid=false
- p.replaceChildren(...(mode===3?pages:mode===2?pictures():[[label,text][mode]()]))
+ if(mode===4){
+  const {page,error}=drawModules()
+  if(error){valid=false;if(!busy)msg(error)}
+  p.replaceChildren(page)
+ }else p.replaceChildren(...(mode===3?pages:mode===2?pictures():[[label,text][mode]()]))
  if(valid&&!Array.from(p.children).some(c=>c.hasInk)){
   valid=false
   if(!busy)msg('На ленте нет чёрных точек. Проверьте содержимое.')
@@ -226,8 +234,8 @@ function select(i){
   b.setAttribute('aria-pressed',String(i===j))
  })
  document.querySelectorAll('article').forEach((a,j)=>a.hidden=i!==j)
- $('transfer').hidden=i!==0;$('font').hidden=i>1
- $('size').max=i?96:40;$('size').value=sizes[i]||40
+ $('transfer').hidden=i!==0;$('font').hidden=i===2||i===3
+ $('size').max=i===1?96:40;$('size').value=sizes[i]||40
  $('bold').setAttribute('aria-pressed',!!bold[i])
  render()
 }
@@ -690,7 +698,7 @@ function hint(){
   loading?'Готовим документ. Дождитесь появления страниц.':
   low?'Низкий заряд. Подключите принтер к питанию.':
   valid?'Готов к печати. Проверьте макет и нажмите «Печать».':
-  ['Заполните этикетку.','Введите текст.','Выберите фотографию.','Выберите PDF, Word или Excel.'][mode])
+  ['Заполните этикетку.','Введите текст.','Выберите фотографию.','Выберите PDF, Word или Excel.','Заполните строки.'][mode])
 }
 function status(title,detail='',type=''){
  $('state').textContent=title
@@ -714,6 +722,8 @@ if(!bluetooth){
  $('density').parentElement.hidden=true
  $('copies').parentElement.hidden=true
 }
+sizes[4]=40;bold[4]=false
+const drawModules=modules({canvas,mono,date,render,select,sizes,bold,getSetting,saveSetting,msg})
 refresh(false);select(0)
 status(bluetooth?'Не подключён':'Без Bluetooth')
 const mobile=matchMedia('screen and (max-width:800px)')
@@ -843,7 +853,11 @@ $('print').onclick=async()=>{
  const parts=[]
  for(const c of paper.children){
   const bytes=raster(c)
-  for(let i=0;i<bytes.length;i+=48*1024)parts.push(bytes.subarray(i,i+48*1024))
+  let start=0
+  for(const end of [...boundaries(c),c.height]){
+   parts.push(bytes.subarray(48*start,48*end))
+   start=end
+  }
  }
  if(parts.length>1&&!confirm('Заданий на копию — '+parts.length+'. Между частями возможны разрывы. Продолжить?'))return
  busy=true;cancelled=false

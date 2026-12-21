@@ -207,3 +207,27 @@ input[type=date]{display:block}
 #gallery b{position:absolute;bottom:2px;left:2px;background:#423b54;color:white;border-radius:6px;padding:2px 6px;font-size:12px}
 #gallery [aria-pressed=true]{outline:3px solid #7955b5}
 @media screen{#paper canvas,#full img{filter:var(--ink-preview,none)}}
+
+nav button:nth-child(5){background:#ffe5ef}
+#moduleRows{display:grid;gap:12px;margin:16px 0}
+.moduleRow{background:#f8f6fc;border:1px solid #e4ddee;border-radius:16px;padding:12px;min-width:0}
+.moduleRow .row{margin:0 0 9px;gap:5px}
+.moduleRow button{padding:5px;min-width:34px;min-height:36px;font-size:17px}
+.moduleRow input,.moduleRow select,.moduleRow textarea{width:100%;min-width:0}
+.moduleRow select{font-size:15px;padding-inline:5px}
+.moduleRow output{margin:0;padding:6px;color:#604380}
+.moduleRow img{max-height:96px;max-width:100%;display:block;margin:8px auto 0}
+.moduleRow label{margin-top:8px}
+.moduleRow textarea{resize:vertical;display:block;margin:0}
+.moduleRow p{margin:6px 0 0;font-size:13px}
+#modular button:disabled{opacity:.42;cursor:default}
+#modular>.row button{padding-inline:7px}
+#addModule{width:100%;background:#cceee1}
+@media(max-width:600px){
+ nav{display:grid;grid-template-columns:repeat(6,1fr)}
+ nav button{grid-column:span 2;flex-direction:row;min-height:42px}
+ nav button:nth-child(n+4){grid-column:span 3}
+ .moduleRow{padding:8px}
+ .moduleRow button{min-width:30px}
+ .moduleRow .row{gap:3px}
+}

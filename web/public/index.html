@@ -16,7 +16,7 @@
  <div id="line" hidden></div>
 </header>
 <main>
-<nav><button class="active"><i>Tag</i>Этикетка</button><button><i>Type</i>Текст</button><button><i>Image</i>Фото</button><button><i>FileText</i>Документ</button></nav>
+<nav><button class="active"><i>Tag</i>Этикетка</button><button><i>Type</i>Текст</button><button><i>Image</i>Фото</button><button><i>FileText</i>Документ</button><button><i>Plus</i>Модульный</button></nav>
 <section id="editor">
 <article>
 <h2>Этикетка <small>50 × 15 мм</small></h2>
@@ -49,6 +49,15 @@
 </div>
 <label for="light">Яркость</label><div class="row scale"><input id="light" type="range" min="-100" max="100" value="0"><output for="light" id="lightValue">50%</output></div></article>
 <article hidden><h2>Документ</h2><p id="privacy">Выбирайте только доверенные файлы. Для обработки файл передаётся локальному серверу MiniPrint на компьютере.</p><input id="file" type="file" accept=".xlsx,.docx,.pdf"><p>Word, Excel или PDF до 20 МБ и 40 страниц. Масштаб каждой страницы подбирается по ширине ленты. Мелкий текст может стать нечитаемым.</p><label><input id="trim" type="checkbox" checked> Убрать пустые поля и увеличить содержимое</label><strong id="result"></strong></article>
+<article id="modular" hidden>
+<h2>Модульный <small id="moduleCount"></small></h2>
+<p>От 1 до 32 строк. Лента удлиняется под содержимое. Фото и QR-коды обрабатываются на устройстве.</p>
+<div class="row"><select id="modSaved" aria-label="Модульные шаблоны"></select><button id="modSave">Сохранить</button><button id="modDelete" aria-label="Удалить шаблон"><i>Trash2</i></button></div>
+<div id="moduleRows"></div>
+<button id="addModule"><i>Plus</i>Добавить строку</button>
+<div class="row"><button id="modImport"><i>Upload</i>Импорт</button><button id="modExport"><i>Download</i>Экспорт</button></div>
+<input id="modJson" type="file" accept=".json" hidden>
+</article>
 <div id="font"><label>Размер шрифта</label><div class="row"><input type="range" min="16" max="40" value="40" id="size"><output id="points"></output><button id="bold" aria-pressed="false" title="Жирный">Ж</button></div></div>
 <div class="row" id="transfer"><button id="load"><i>Upload</i>Импорт</button><input id="json" type="file" accept=".json" hidden><button id="export"><i>Download</i>Экспорт</button></div>
 </section>
