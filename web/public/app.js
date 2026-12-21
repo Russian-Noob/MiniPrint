@@ -234,7 +234,7 @@ function select(i){
   b.setAttribute('aria-pressed',String(i===j))
  })
  document.querySelectorAll('article').forEach((a,j)=>a.hidden=i!==j)
- $('transfer').hidden=i!==0;$('font').hidden=i===2||i===3
+ $('transfer').hidden=i!==0;$('font').hidden=i>1
  $('size').max=i===1?96:40;$('size').value=sizes[i]||40
  $('bold').setAttribute('aria-pressed',!!bold[i])
  render()
@@ -722,8 +722,7 @@ if(!bluetooth){
  $('density').parentElement.hidden=true
  $('copies').parentElement.hidden=true
 }
-sizes[4]=40;bold[4]=false
-const drawModules=modules({canvas,mono,date,render,select,sizes,bold,getSetting,saveSetting,msg})
+const drawModules=modules({canvas,mono,date,render,select,getSetting,saveSetting,msg})
 refresh(false);select(0)
 status(bluetooth?'Не подключён':'Без Bluetooth')
 const mobile=matchMedia('screen and (max-width:800px)')

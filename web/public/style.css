@@ -231,3 +231,11 @@ nav button:nth-child(5){background:#ffe5ef}
  .moduleRow button{min-width:30px}
  .moduleRow .row{gap:3px}
 }
+
+.moduleFormat{margin-top:12px}
+.moduleFormat .row{gap:9px}
+.moduleFormat .row:last-child{margin-bottom:0}
+.moduleFormat label{margin:0;font-size:13px}
+.moduleFormat output{min-width:45px;text-align:center;background:#ebe6fc;font-variant-numeric:tabular-nums}
+.moduleFormat button{font-weight:800;min-width:42px}
+.moduleFormat button[aria-pressed=true]{background:#73539f;color:white}

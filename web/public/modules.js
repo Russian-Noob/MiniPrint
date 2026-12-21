@@ -5,7 +5,8 @@ const $=id=>document.getElementById(id)
 const types={text:'Текст',date:'Дата',photo:'Фото',qr:'QR-код'}
 const encoder=new TextEncoder()
 qrcode.stringToBytes=s=>Array.from(encoder.encode(s))
-const empty=()=>({type:'text',text:'',days:0,fixed:'',qr:'',photo:''})
+const defaults={size:40,bold:false,align:'center',photoSize:100,qrScale:6}
+const empty=()=>({...defaults,type:'text',text:'',days:0,fixed:'',qr:'',photo:''})
 const pictures=new WeakMap()
 const codes=new WeakMap()
 
@@ -30,6 +31,13 @@ function checkTemplate(pair){
      !['text','fixed','photo','qr'].every(k=>typeof r[k]==='string')||
      r.text.length>96||encoder.encode(r.qr).length>512||
      (r.fixed&&(!/^\d{4}-\d\d-\d\d$/.test(r.fixed)||new Date(r.fixed).toISOString().slice(0,10)!==r.fixed)))throw Error()
+  // Legacy templates stored a single font size and weight.
+  for(const [key,value] of Object.entries({...defaults,size:t.size,bold:t.bold}))
+   if(r[key]===undefined)r[key]=value
+  if(!Number.isInteger(r.size)||r.size<16||r.size>96||typeof r.bold!=='boolean'||
+     !['left','center','right'].includes(r.align)||
+     !Number.isInteger(r.photoSize)||r.photoSize<10||r.photoSize>100||
+     !Number.isInteger(r.qrScale)||r.qrScale<3||r.qrScale>13)throw Error()
   if(r.photo){
    if(r.photo.length>24576)throw Error()
    const bytes=atob(r.photo)
@@ -38,7 +46,71 @@ function checkTemplate(pair){
  }
 }
 
-export function modules({canvas,mono,date,render,select,sizes,bold,getSetting,saveSetting,msg}){
+function qrMetrics(r){
+ const qr=r.qr.trim()&&encoder.encode(r.qr).length<=512?codeFor(r):null
+ const cells=qr?qr.getModuleCount()+8:29
+ const max=Math.floor(384/cells)
+ const scale=Math.min(r.qrScale,max)
+ return {qr,max,scale,height:cells*scale}
+}
+
+function formatControls(r,index,render){
+ const bar=document.createElement('div')
+ bar.className='moduleFormat'
+ const isText=r.type==='text'||r.type==='date'
+ const key=isText?'size':r.type==='photo'?'photoSize':'qrScale'
+ const title=isText?'Шрифт':r.type==='photo'?'Размер фото':'Размер QR'
+ const slider=document.createElement('input'),out=document.createElement('output')
+ slider.type='range'
+ slider.className=key
+ slider.id='moduleScale'+index
+ slider.setAttribute('aria-label',title+' · строка '+(index+1))
+ out.htmlFor.add(slider.id)
+ const label=document.createElement('label')
+ label.htmlFor=slider.id;label.textContent=title
+ const line=document.createElement('div')
+ line.className='row'
+ line.append(label,slider,out)
+ bar.append(line)
+ function update(){
+  const metrics=key==='qrScale'?qrMetrics(r):null
+  slider.min=isText?16:metrics?3:10
+  slider.max=isText?96:metrics?metrics.max:100
+  slider.value=r[key]
+  out.value=metrics?(metrics.height/8).toLocaleString('ru-RU',{maximumFractionDigits:1})+' мм':
+   r[key]+(isText?'':'%')
+  slider.setAttribute('aria-valuetext',out.value)
+ }
+ slider.oninput=()=>{r[key]=+slider.value;update()}
+ update()
+ if(isText){
+  const tools=document.createElement('div')
+  tools.className='row'
+  const weight=document.createElement('button')
+  weight.textContent='Ж'
+  weight.setAttribute('aria-label','Жирный шрифт')
+  weight.setAttribute('aria-pressed',r.bold)
+  weight.onclick=()=>{
+   r.bold=!r.bold
+   weight.setAttribute('aria-pressed',r.bold)
+   render()
+  }
+  const align=document.createElement('select')
+  align.setAttribute('aria-label','Выравнивание строки '+(index+1))
+  for(const [key,name] of [['left','По левому краю'],['center','По центру'],['right','По правому краю']])
+   align.add(new Option(name,key))
+  align.value=r.align
+  align.oninput=()=>r.align=align.value
+  tools.append(weight,align)
+  const fit=document.createElement('p')
+  fit.className='fitNote'
+  fit.hidden=true
+  bar.append(tools,fit)
+ }
+ return {bar,update}
+}
+
+export function modules({canvas,mono,date,render,select,getSetting,saveSetting,msg}){
  let rows=[empty()]
  const saved=new Map()
  function refresh(){
@@ -83,6 +155,7 @@ export function modules({canvas,mono,date,render,select,sizes,bold,getSetting,sa
     const field=document.createElement(r.type==='qr'?'textarea':'input')
     field.setAttribute('aria-label',types[r.type]+' · строка '+(i+1))
     value.append(field)
+    const format=formatControls(r,i,render)
     if(r.type==='date'){
      const choice=document.createElement('select')
      choice.setAttribute('aria-label','Режим даты')
@@ -138,13 +211,14 @@ export function modules({canvas,mono,date,render,select,sizes,bold,getSetting,sa
      field.placeholder=key==='qr'?'Ссылка или текст для QR-кода':'Введите текст'
      field.maxLength=key==='qr'?512:96
      field.value=r[key]
-     field.oninput=()=>r[key]=field.value
+     field.oninput=()=>{r[key]=field.value;format.update()}
      if(key==='qr'){
       const hint=document.createElement('p')
       hint.textContent='Код появится в предпросмотре. До 512 байт, кириллица занимает больше одного байта.'
       value.append(hint)
      }
     }
+    value.append(format.bar)
    }
    editor()
    return box
@@ -177,20 +251,28 @@ export function modules({canvas,mono,date,render,select,sizes,bold,getSetting,sa
    if(r.type==='photo'){
     if(r.photo)image=photoPage(r)
     if(!image?.hasInk)fail('Выберите фото с видимым содержимым.')
-    if(image)h=image.height
+    if(image){
+     h=Math.max(1,Math.round(image.height*r.photoSize/100))
+     if(r.photoSize!==100){
+      const resized=canvas(h),width=Math.round(384*r.photoSize/100)
+      resized.imageSmoothingQuality='high'
+      resized.drawImage(image,Math.floor((384-width)/2),0,width,h)
+      image=mono(resized,true)
+      if(!image.hasInk)fail('Увеличьте размер фото.')
+     }
+    }
    }else if(r.type==='qr'){
     if(!r.qr.trim())fail('Введите ссылку или текст для QR-кода.')
     else if(encoder.encode(r.qr).length>512)fail('Сократите QR-код до 512 байт.')
     else{
-     qr=codeFor(r)
-     const cells=qr.getModuleCount()+8
-     scale=Math.min(6,Math.floor(384/cells))
-     h=cells*scale
+     const metrics=qrMetrics(r)
+     qr=metrics.qr;scale=metrics.scale;h=metrics.height
     }
    }else if(r.type==='date'){
     if(r.fixed===null||!Number.isInteger(r.days)||Math.abs(r.days)>3650)fail('Проверьте дату.')
     else text=r.fixed?r.fixed.split('-').reverse().join('.'):date(r.days)
    }else text=r.text.trim()
+   if(r.type==='text'||r.type==='date')h=Math.max(40,r.size)
    if(height-start+h>1024){cuts.push(height);start=height}
    const y=height; height+=h
    return g=>{
@@ -200,13 +282,20 @@ export function modules({canvas,mono,date,render,select,sizes,bold,getSetting,sa
      for(let a=0;a<n;a++)for(let b=0;b<n;b++)
       if(qr.isDark(a,b))g.fillRect(left+b*scale,y+(4+a)*scale,scale,scale)
     }
+    const fit=$('moduleRows').children[i].querySelector('.fitNote')
+    if(fit)fit.hidden=true
     if(!text)return
-    for(let n=sizes[4];n>=16;n--){
-     g.font=(bold[4]?'bold ':'')+n+'px Arial'
+    for(let n=r.size;n>=16;n--){
+     g.font=(r.bold?'bold ':'')+n+'px Arial'
      const m=g.measureText(text)
-     if(m.width>368||m.actualBoundingBoxAscent+m.actualBoundingBoxDescent>38)continue
-     g.textAlign='center'
-     g.fillText(text,192,y+20+(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2)
+     if(m.width>368||m.actualBoundingBoxAscent+m.actualBoundingBoxDescent>h-2)continue
+     if(n<r.size){
+      fit.textContent='Чтобы строка поместилась, размер уменьшен до '+n+'.'
+      fit.hidden=false
+     }
+     g.textAlign=r.align
+     const x={left:8,center:192,right:376}[r.align]
+     g.fillText(text,x,y+h/2+(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2)
      return
     }
     fail('Сократите текст, чтобы он поместился в строку.')
@@ -227,19 +316,19 @@ export function modules({canvas,mono,date,render,select,sizes,bold,getSetting,sa
   if(name.length>96)return msg('Название — до 96 символов.')
   // Save only the visible type, never hidden content from an earlier choice.
   const snapshot=rows.map(r=>{
-   const copy={...empty(),type:r.type}
+   const copy={...empty(),type:r.type,size:r.size,bold:r.bold,align:r.align,
+    photoSize:r.photoSize,qrScale:r.qrScale}
    if(r.type==='date'){copy.days=r.fixed?0:r.days;copy.fixed=r.fixed}
    else copy[r.type]=r[r.type]
    return copy
   })
-  saved.set(name,{size:sizes[4],bold:bold[4],rows:snapshot})
+  saved.set(name,{size:40,bold:false,rows:snapshot})
   persist();$('modSaved').value=name
  }
  $('modSaved').onchange=e=>{
   const t=saved.get(e.target.value)
   if(!t)return
   rows=t.rows.map(r=>({...r}))
-  sizes[4]=t.size;bold[4]=t.bold
   redraw();select(4)
  }
  $('modDelete').onclick=()=>{
