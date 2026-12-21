@@ -15,6 +15,7 @@ require('./common.cjs')('preview',async({p,mode,log})=>{
     return document.documentElement.scrollWidth<=innerWidth&&
      ['.printer','#paper','.paperSize', ...Array.from(document.querySelectorAll('#paper canvas'),(_,i)=>'#paper canvas:nth-child('+(i+1)+')')]
      .every(s=>Math.abs(rect(s).left+rect(s).right-stage.left-stage.right)<2)&&
+     arrow.width===1&&rect('.across').height===arrow.width&&
      arrow.left-paper.right>=18&&arrow.right+8<=stage.right&&badge.top>paper.bottom&&
      Math.abs(arrow.height-paper.height)<2&&Math.abs(rect('.across').width-paper.width)<2
    })
