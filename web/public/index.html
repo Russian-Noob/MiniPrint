@@ -53,12 +53,13 @@
  <div id="paper"></div><small id="measure"></small>
 </div>
 <div class="row"><strong>Плотность</strong><input id="density" aria-label="Плотность печати" type="range" min="50" max="100" value="100"><output id="power">100</output></div>
-<div class="row"><strong>Копии</strong><span></span><button id="minus">−</button><output id="copies">1</output><button id="plus">+</button></div>
+<div class="row" id="copyControls"><strong>Копии</strong><span></span><button id="minus" aria-label="Уменьшить количество копий">−</button><output id="copies" aria-label="Копии">1</output><button id="plus" aria-label="Увеличить количество копий">+</button></div>
 <div id="job" hidden>
 <div role="status" id="jobTitle"></div><div id="jobDetail"></div>
 <progress id="progress" max="100" value="0" aria-label="Передано данных"></progress>
 </div>
-<p role="status" id="message"></p><button id="print"><i>Printer</i><b>Печать</b></button>
+<p role="status" id="message"></p>
+<div id="printSlot"><div id="printBar"><button id="print"><i>Printer</i><b>Печать</b></button></div></div>
 <div class="row"><button id="png"><i>Download</i>Сохранить PNG</button><button id="system">Печать через ОС</button></div>
 <details id="help"><summary>Как подключить принтер?</summary><p id="support">Откройте сайт в Chrome на Android, Windows, macOS или ChromeOS. Включите MXW01, отключите его от других устройств и нажмите «Подключить». Выберите принтер в списке Bluetooth. Чтобы обновить заряд, нажмите на батарейку.</p></details></section>
 </main>

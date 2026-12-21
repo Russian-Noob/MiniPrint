@@ -114,6 +114,30 @@ article input[type=file]{width:100%}
 input[type=date]{display:block}
 @media(max-width:800px){main{grid-template-columns:100%;padding:14px;gap:14px}html{scroll-padding-top:164px}.topbar{padding:9px 14px;flex-wrap:wrap;gap:5px 8px}.brand{font-size:19px;gap:6px;margin-right:auto}#device{order:4;flex:0 0 100%;margin:0;padding:4px 0 0;border:none;border-top:1px solid #eee}.deviceLine{font-size:14px;gap:4px 8px}#hint{font-size:13px;margin:0}#battery{margin-left:auto}#state{font-size:12px}header img{width:30px}nav button{flex-direction:column;font-size:12px;padding:7px 1px}nav{gap:6px}section{padding:16px}button{padding:8px}#connect{font-size:12px}#connect svg{display:none}#stage{flex:auto;padding:22px 10px}h2{margin-bottom:10px}.row,label{margin-top:12px}#file,#photo{width:100%}}
 #png,#system{flex:1}
+#printSlot,#printBar{display:contents}
+@media screen and (max-width:800px){
+ html{scroll-padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+ #printSlot{display:block;height:calc(78px + env(safe-area-inset-bottom));margin:8px -10px 0}
+ #printBar{display:flex;align-items:center;gap:12px;padding:10px 9px calc(13px + env(safe-area-inset-bottom));height:inherit;background:#fffefa;border:1px solid #ded5e4;border-radius:18px}
+ #printSlot.floating #printBar{position:fixed;bottom:0;left:0;right:0;z-index:4;border-radius:20px 20px 0 0;box-shadow:0 -4px 16px #47385519;padding-inline:14px}
+ #copyControls{margin:0;gap:4px}
+ #copyControls span{display:none}
+ #copyControls output{margin:0;min-width:32px;text-align:center;padding:6px 4px;font-variant-numeric:tabular-nums}
+ #printBar #print{margin:0;flex:1;min-width:0;height:48px;font-size:15px;line-height:1.1}
+ #printBar svg{flex:none}
+ #printSlot:has(#print[hidden]){display:none}
+}
+@media screen and (max-width:480px){
+ #copyControls strong{display:none}
+ #printBar{gap:8px}
+ #printBar #print{font-size:14px;padding-inline:5px}
+}
+@media screen and (max-width:355px){
+ #printBar svg{display:none}
+}
+@media screen and (max-width:800px) and (prefers-reduced-motion:no-preference){
+ #printBar{transition:border-radius .28s ease,box-shadow .28s ease,padding-inline .28s ease}
+}
 @media print{
  @page{margin:0}
  header,nav,#editor,#preview>:not(#stage),.printer,#stage #measure,#paper:after{display:none!important}

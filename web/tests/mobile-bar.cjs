@@ -1,0 +1,47 @@
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+;(async()=>{
+ const browser=await chromium.launch({channel:'msedge'})
+ try{
+  const p=await browser.newPage({viewport:{width:390,height:820},hasTouch:true})
+  await p.addInitScript(()=>Object.defineProperty(navigator,'bluetooth',{value:{}}))
+  await p.goto(process.argv[2]||'http://127.0.0.1:8788/')
+  await p.waitForFunction(()=>crossOriginIsolated&&document.querySelector('#printSlot.floating'),null,{timeout:90000})
+  const atBottom=async floating=>{
+   await p.waitForFunction(f=>document.querySelector('#printSlot').classList.contains('floating')===f,floating,{timeout:4000})
+   await p.evaluate(()=>Promise.all(document.querySelector('#printBar').getAnimations().map(a=>a.finished)))
+   const result=await p.evaluate(()=>{
+    const rect=id=>document.getElementById(id).getBoundingClientRect()
+    return {
+     bottom:Math.round(innerHeight-rect('printBar').bottom),
+     offset:rect('printBar').top-rect('printSlot').top,
+     fits:document.documentElement.scrollWidth===innerWidth&&['minus','plus','copies','print'].every(id=>{
+      const b=rect(id)
+      return b.left>=0&&b.right<=innerWidth&&b.top>0&&b.bottom<=innerHeight
+     })
+    }
+   })
+   assert.ok(result.fits,JSON.stringify(result))
+   assert.equal(floating?result.bottom:result.offset,0)
+  }
+  for(const width of [320,390,768,800]){
+   await p.setViewportSize({width,height:820})
+   await atBottom(true)
+   await p.tap('#plus')
+   assert.equal(await p.innerText('#copies'),'2')
+   await p.evaluate(()=>scrollTo(0,document.body.scrollHeight))
+   await atBottom(false)
+   await p.tap('#minus')
+   assert.equal(await p.innerText('#copies'),'1')
+   await p.evaluate(()=>scrollTo(0,0))
+   await atBottom(true)
+  }
+  await p.emulateMedia({reducedMotion:'reduce'})
+  await p.evaluate(()=>scrollTo(0,document.body.scrollHeight))
+  await atBottom(false)
+  await p.setViewportSize({width:1100,height:820})
+  assert.equal(await p.locator('#printBar').evaluate(e=>getComputedStyle(e).display),'contents')
+  assert.equal(await p.locator('#copyControls').evaluate(e=>e.parentElement.id),'preview')
+  console.log('PASS mobile print bar and desktop layout')
+ }finally{await browser.close()}
+})()
