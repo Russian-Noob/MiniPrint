@@ -17,29 +17,22 @@
   <path d="M8 152 Q195 140 429 155" fill="none" stroke="#f3b497" stroke-width="7" stroke-linecap="round"/>
   <text y="205" font-size="31">Печать из браузера</text>
  </g>
- <g transform="translate(660 51) scale(1.11)" stroke="#504660" color="#504660" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" fill="none">
-  <rect x="4" y="65" width="352" height="15" rx="7" fill="#504660"/>
-  <path fill="#fffefa" d="M45 73H315V206l-15-8-15 8-15-8-15 8-15-8-15 8-15-8-15 8-15-8-15 8-15-8-15 8-15-8-15 8-15-8-15 8-15-8-15 8Z"/>
-  <path fill="#b9e5d7" d="M4 71Q7 35 33 34Q155 29 328 34Q352 35 356 71Z"/>
-
-   <path fill="#fffdf8" d="M75 41 80 7Q178 2 279 7L285 41Z"/>
-   <path d="M97 16q66-3 161 0m-162 7q53-2 108-1" stroke="#bab1ca" stroke-width="3"/>
-   <path d="M4 71Q7 35 33 34Q155 29 328 34Q352 35 356 71" fill="#b9e5d7"/>
-   <path d="M18 54q4-11 21-12l36-1m231 0 19 1" stroke="white" stroke-width="4"/>
-   <path d="M116 29h127" stroke-width="3"/>
-   <g fill="#f3aca8" stroke="none"><ellipse cx="149" cy="58" rx="8" ry="4"/><ellipse cx="211" cy="58" rx="8" ry="4"/></g>
-   <g fill="currentColor"><ellipse cx="158" cy="51" rx="2.4" ry="4"/><ellipse cx="202" cy="51" rx="2.4" ry="4"/></g>
-   <path d="M173 54q7 9 14 0m-116 1 4-6m4 6 4-6m4 6 4-6"/>
-   <circle fill="#fff3ba" cx="299" cy="52" r="6"/>
-   <path fill="#ffda86" d="m43 2 3 10 10 4-10 3-3 10-4-10-10-3 10-4z"/>
-   <path d="m313 18 2-9m6 12 7-8m-1 14 10-3" stroke="#bd7264" stroke-width="3"/>
-
-  <g stroke="none" fill="#504660" text-anchor="middle">
-   <text x="180" y="111" font-size="16" letter-spacing="3">ДОМАШНЕЕ</text>
-   <text x="180" y="148" font-weight="bold" font-size="28">Варенье</text>
-   <path fill="#f1aba8" d="M180 181c-32-20-9-33 0-19 9-14 32-1 0 19"/>
-  </g>
+ <g stroke="#574869" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none">
+  <path fill="#ffe195" d="M679 80l6 19 18 6-18 6-6 19-6-19-18-6 18-6z"/>
+  <path fill="#b9e5d7" d="M1015 204l5 14 14 5-14 5-5 14-5-14-14-5 14-5z"/>
+  <path stroke="#d89180" stroke-width="5" d="M966 75l9-21m5 34 21-14m-13 30 23-3"/>
+  <path fill="#f7b7b2" d="M682 260c-36-14-15-37-4-21 7-20 34-7 4 21z"/>
  </g>
+ <!-- MiniPrint mascot from web/public/mark.svg. Inline for GitHub's SVG renderer. -->
+ <svg x="704" y="24" width="288" height="288" fill="black" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" stroke="#433957" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round">
+ <g transform="rotate(-6 24 24)">
+  <path fill="#fffdf5" d="M12 17 13 4h23v14Z"/>
+  <path fill="#c6b6ef" d="M4 21q0-7 7-7h26q7 0 7 8v10q0 5-6 5H10q-6 0-6-6Z"/>
+  <path d="M10 29h28M16 21v1m16-1v1m-11 0q3 4 6 0"/>
+  <path fill="#fffdf5" d="M13 29h22l1 14-6-2-6 3-6-3-6 2Z"/>
+  <path stroke="#74baaa" d="M18 35h12"/>
+ </g>
+</svg>
 </g>
 <rect x="2" y="2" width="1116" height="332" rx="38" fill="none" stroke="#ded2e4" stroke-width="3"/>
 </svg>
