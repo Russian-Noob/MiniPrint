@@ -39,6 +39,7 @@ const assert=require('node:assert/strict')
    await page.evaluate(n=>window.level=n,value)
    await page.click('#battery')
    assert.equal(await text('charge'),value===255?'—':value+'%')
+   assert.equal(await page.isVisible('#lowCharge'),value<=20)
    if(value<=20)assert.match(await text('hint'),/Низкий заряд/)
   }
   await page.evaluate(()=>window.lost())

@@ -205,7 +205,11 @@ function render(){
  updateDensity()
  percent('light','lightValue',(+$('light').value+100)/2)
  const p=$('paper')
- if(mode===3&&!pages.length)valid=false
+ if(mode===3&&!pages.length){
+  valid=false
+  if(!busy&&!$('file').disabled&&$('result').textContent)msg($('result').textContent)
+ }
+ if(!busy&&mode===2&&!loadingPhotos&&!$('photoStatus').hidden)msg($('photoStatus').textContent)
  if(mode===4){
   const {page,error}=drawModules()
   if(error){valid=false;if(!busy)msg(error)}
@@ -379,7 +383,53 @@ function sourceImage(item){
  drawRegion(c.getContext('2d'),whole(),item)
  return c.toDataURL('image/webp',.94)
 }
+function enableReordering(button,item,from){
+ const gallery=$('gallery')
+ let gesture=null
+ function move(to){
+  if(to===from||!button.isConnected)return
+  album.splice(from,1)
+  album.splice(to,0,item)
+  choosePhoto(item)
+  gallery.children[to].focus({preventScroll:true})
+ }
+ button.onkeydown=e=>{
+  if(!e.altKey||!['ArrowLeft','ArrowRight'].includes(e.key))return
+  e.preventDefault()
+  move(Math.max(0,Math.min(album.length-1,from+(e.key==='ArrowRight'?1:-1))))
+ }
+ button.setAttribute('aria-keyshortcuts','Alt+ArrowLeft Alt+ArrowRight')
+ button.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0||album.length<2)return
+  gesture={id:e.pointerId,x:e.clientX,to:from,boxes:Array.from(gallery.children,b=>b.getBoundingClientRect())}
+  button.setPointerCapture(e.pointerId)
+ }
+ button.onpointermove=e=>{
+  if(!gesture||gesture.id!==e.pointerId)return
+  const dx=e.clientX-gesture.x
+  if(!gesture.moved&&Math.abs(dx)<6)return
+  gesture.moved=true
+  const boxes=gesture.boxes
+  const shift=Math.max(boxes[0].left-boxes[from].left,Math.min(dx,boxes.at(-1).left-boxes[from].left))
+  button.classList.add('moving')
+  button.style.transform='translateX('+shift+'px) translateY(-6px)'
+  const left=boxes[from].left+shift
+  gesture.to=boxes.reduce((best,b,i)=>Math.abs(b.left-left)<Math.abs(boxes[best].left-left)?i:best,0)
+  Array.from(gallery.children).forEach((b,i)=>b.classList.toggle('destination',i===gesture.to&&i!==from))
+ }
+ function finish(e){
+  if(!gesture||gesture.id!==e.pointerId)return
+  const {to,moved}=gesture
+  gesture=null
+  button.style.transform=''
+  button.classList.remove('moving')
+  for(const b of gallery.children)b.classList.remove('destination')
+  if(e.type==='pointerup'&&moved)move(to)
+ }
+ button.onpointerup=button.onpointercancel=button.onlostpointercapture=finish
+}
 function choosePhoto(item){
+ $('reorderTip').hidden=album.length<2
  current=item
  drag=null
  $('cropTools').hidden=!item
@@ -388,7 +438,9 @@ function choosePhoto(item){
   const button=document.createElement('button'),img=new Image(),number=document.createElement('b')
   img.src=entry.thumb;img.alt=entry.name
   number.textContent=i+1
+  img.draggable=false
   button.append(img,number)
+  enableReordering(button,entry,i)
   button.setAttribute('aria-pressed',entry===item)
   button.onclick=()=>choosePhoto(entry)
   return button
@@ -403,6 +455,7 @@ function choosePhoto(item){
 function photoMessage(value){
  $('photoStatus').hidden=!value
  $('photoStatus').textContent=value
+ if(mode===2&&!loadingPhotos)msg(value)
 }
 async function loadPhotos(input,append){
  const files=Array.from(input.files)
@@ -674,6 +727,8 @@ let printer, connecting=false, cancelled=false,checking=false
 let feedback='',batteryLevel=null,retryTimer
 function battery(value){
  batteryLevel=value
+ $('lowCharge').hidden=value===null||value>20
+ $('lowCharge').textContent=$('lowCharge').hidden?'':'Заряд принтера '+value+'%. Подключите питание.'
  $('charge').textContent=value===null?'—':value+'%'
  $('battery').style.setProperty('--charge',(value??0)+'%')
  $('battery').classList.toggle('unknown',value===null)
@@ -747,10 +802,15 @@ function dockPrintBar(animate=false){
 function layoutPrintBar(){
  barMotion?.cancel()
  if(mobile.matches)$('printBar').prepend($('copyControls'))
- else $('job').before($('copyControls'))
+ else $('noticeSlot').before($('copyControls'))
  dockPrintBar()
 }
 if(bluetooth){
+ // Reserve space when the notices follow the floating controls.
+ new ResizeObserver(()=>{
+  const height=$('printNotices').offsetHeight
+  document.documentElement.style.setProperty('--notice-height',height+'px')
+ }).observe($('printNotices'))
  layoutPrintBar()
  mobile.addEventListener('change',layoutPrintBar)
  window.addEventListener('scroll',()=>dockPrintBar(true),{passive:true})

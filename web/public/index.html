@@ -33,6 +33,7 @@
 <input id="photo" type="file" multiple accept="image/*" aria-label="Выбрать новый набор фотографий">
 <p id="photoStatus" role="status" hidden></p>
 <div id="cropTools" hidden>
+ <p id="reorderTip" hidden>Перетащите миниатюру, чтобы изменить порядок печати.</p>
  <div id="gallery" aria-label="Фотографии в порядке печати"></div>
  <div class="row"><button id="appendPhoto"><i>Plus</i>Добавить</button><button id="deletePhoto"><i>Trash2</i>Убрать фото</button></div>
  <input id="morePhotos" type="file" multiple accept="image/*" hidden>
@@ -62,7 +63,7 @@
 <div class="row" id="transfer"><button id="load"><i>Upload</i>Импорт</button><input id="json" type="file" accept=".json" hidden><button id="export"><i>Download</i>Экспорт</button></div>
 </section>
 <section id="preview"><h2>Предпросмотр<span></span><button title="Увеличить" id="expand"><i>Expand</i></button></h2>
-<p id="storageWarning" role="status" hidden></p><div id="stage">
+<div id="stage">
  <div id="drawing"><div class="printer" aria-hidden="true">
   <svg class="face" viewBox="0 0 360 74">
    <path fill="#fffdf8" d="M75 41 80 7Q178 2 279 7L285 41Z"/>
@@ -80,18 +81,24 @@
  </div>
  <div id="sheet"><div id="paper"></div><div id="cuts" aria-hidden="true"></div>
   <div id="dimensions" hidden>
-   <div class="axis across"><span aria-label="Ширина в точках">384</span></div>
-   <div class="axis along"><span id="heightDots"></span><span id="heightMm"></span></div>
+   <div class="axis across"></div>
+   <div class="axis along"></div>
+   <div class="paperSize">384 × <span id="heightDots"></span> <span id="heightMm"></span></div>
   </div>
- </div></div><small id="partsInfo"></small><small id="measure"></small>
+ </div></div><small id="measure"></small>
 </div>
 <div class="row"><strong>Плотность</strong><input id="density" aria-label="Плотность печати" type="range" min="50" max="100" value="100"><output id="power" for="density">100%</output></div>
 <div class="row" id="copyControls"><strong>Копии</strong><span></span><button id="minus" aria-label="Уменьшить количество копий">−</button><output id="copies" aria-label="Копии">1</output><button id="plus" aria-label="Увеличить количество копий">+</button></div>
+<div id="noticeSlot"><div id="printNotices">
+<p id="lowCharge" role="status" hidden></p>
+<p id="storageWarning" role="status" hidden></p>
+<small id="partsInfo"></small>
 <div id="job" hidden>
 <div role="status" id="jobTitle"></div><div id="jobDetail"></div>
 <progress id="progress" max="100" value="0" aria-label="Передано данных"></progress>
 </div>
 <p role="status" id="message"></p>
+</div></div>
 <div id="printSlot"><div id="printBar"><button id="print"><i>Printer</i><b>Печать</b></button></div></div>
 <div class="row"><button id="png"><i>Download</i>Сохранить PNG</button><button id="system">Печать через ОС</button></div>
 <details id="help"><summary>Как подключить принтер?</summary><p id="support">Откройте сайт в Chrome на Android, Windows, macOS или ChromeOS. Включите MXW01, отключите его от других устройств и нажмите «Подключить». Выберите принтер в списке Bluetooth. Чтобы обновить заряд, нажмите на батарейку.</p></details></section>

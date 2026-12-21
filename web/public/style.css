@@ -102,15 +102,22 @@ canvas{display:block;width:100%;height:auto;background:white;margin-bottom:8px}
 #measure{background:none;color:#666b83}
 #print,#bold[aria-pressed=true]{background:#71529e;color:white;border:none}
 #print{width:100%;font-size:17px;height:52px;margin-top:auto}
-#message{color:#923762;min-height:20px}
-#message:empty{min-height:0}
+#noticeSlot{margin-top:auto}
+#printNotices{display:flow-root;overflow-wrap:anywhere}
+#printNotices #message:empty,#printNotices #partsInfo:empty{display:none}
+#printNotices #message,#lowCharge,#printNotices #storageWarning,#printNotices #partsInfo{
+ display:block;margin:6px 0;padding:9px 12px;border-radius:12px;
+ background:#fff0dc;color:#77421e;font:600 14px/1.35 "Segoe UI",sans-serif
+}
+#printNotices #message{background:#ffeaef;color:#923762}
+#printNotices #job{margin:6px 0}
 #support{font-size:13px;margin-bottom:0}
 button:focus-visible{outline:3px solid #937dff;outline-offset:2px}
 dialog{max-width:min(94vw,420px);color:inherit}
 dialog::backdrop{background:#17133266}
 dialog button{margin:12px 0;color:#6044d8}
 #full{max-width:95vw;width:870px;background:#ededf6}
-#full img{width:100%}
+#full img{display:block;width:100%;margin-inline:auto}
 [hidden]{display:none!important}
 article input[type=file]{width:100%}
 input[type=date]{display:block}
@@ -118,10 +125,17 @@ input[type=date]{display:block}
 #png,#system{flex:1}
 #printSlot,#printBar{display:contents}
 @media screen and (max-width:800px){
- html{scroll-padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+ html{scroll-padding-bottom:calc(86px + env(safe-area-inset-bottom) + var(--notice-height,0px))}
  #printSlot{display:block;height:calc(78px + env(safe-area-inset-bottom));margin:8px -10px 0}
  #printBar{display:flex;align-items:center;gap:12px;padding:10px 9px calc(13px + env(safe-area-inset-bottom));height:inherit;background:#fffefa;border:1px solid #ded5e4;border-radius:18px}
  #printSlot.floating #printBar{position:fixed;bottom:0;left:0;right:0;z-index:4;border-radius:20px 20px 0 0;box-shadow:0 -4px 16px #47385519;padding-inline:14px}
+ #noticeSlot:has(+ #printSlot.floating){height:var(--notice-height,0px)}
+ #noticeSlot:has(+ #printSlot.floating) #printNotices{
+  position:fixed;z-index:4;bottom:calc(78px + env(safe-area-inset-bottom));left:10px;right:10px;
+  max-height:30dvh;overflow:auto;overscroll-behavior:contain;border-radius:14px
+ }
+ #printNotices #job{padding:9px 12px}
+ #printNotices #jobDetail{margin-top:3px;font-size:13px}
  #copyControls{margin:0;gap:4px}
  #copyControls span{display:none}
  #copyControls output{margin:0;min-width:32px;text-align:center;padding:6px 4px;font-variant-numeric:tabular-nums}
@@ -158,8 +172,7 @@ input[type=date]{display:block}
 /* Dimension lines belong to the screen preview, never to the raster. */
 @media screen{
  #stage{padding-inline:10px}
- #drawing{max-width:418px;margin:0 auto 50px;position:relative}
- #drawing:has(#dimensions:not([hidden])){width:calc(100% - 72px);left:-36px}
+ #drawing{width:calc(100% - 44px);max-width:418px;margin:0 auto 58px}
  #drawing:has(#dimensions[hidden]){margin-bottom:14px}
  #sheet{margin-top:-7px}
  #sheet #paper{margin:0 auto}
@@ -170,14 +183,11 @@ input[type=date]{display:block}
  .across{inset:calc(100% + 15px) 0 auto;height:1.5px;background:currentColor}
  .across:before{left:2px;transform:rotate(-135deg)}
  .across:after{right:2px;transform:rotate(45deg)}
- .across span,.along span{position:absolute;background:#fffaf0;border:1px dashed #b6a4c0;border-radius:7px;white-space:nowrap}
- .across span{top:5px;padding:2px 16px}
- .along{inset:0 auto 0 calc(100% + 12px);width:1.5px;background:currentColor}
+ .paperSize{position:absolute;top:calc(100% + 24px);left:50%;transform:translateX(-50%);white-space:nowrap;background:#fffaf0;border:1px dashed #b6a4c0;border-radius:8px;padding:4px 10px;font-size:14px}
+ #heightMm{margin-left:5px;font-weight:500}
+ .along{inset:0 auto 0 calc(100% + 22px);width:1.5px;background:currentColor}
  .along:before{top:2px;transform:rotate(-45deg)}
  .along:after{bottom:2px;transform:rotate(135deg)}
- .along span{left:6px;min-width:61px;text-align:center;padding:3px 1px}
- #heightDots{bottom:50%;border-radius:7px 7px 0 0;border-bottom:0}
- #heightMm{top:50%;font-size:11px;border-radius:0 0 7px 7px;border-top:0}
  #stage #measure[hidden],#partsInfo:empty{display:none}
 }
 @media print{#dimensions{display:none!important}}
@@ -204,6 +214,12 @@ input[type=date]{display:block}
 #gallery{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:14px}
 #gallery button{padding:2px;position:relative;min-width:0;overflow:hidden}
 #gallery img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px}
+#gallery button{touch-action:pan-y;user-select:none;-webkit-touch-callout:none}
+#gallery button>*{pointer-events:none}
+#gallery button:not(:only-child){cursor:grab}
+#gallery button.moving{cursor:grabbing;z-index:2;box-shadow:0 6px 14px #44365755;opacity:.88}
+#gallery button.destination{outline:3px dashed #258467;background:#cceee1}
+#reorderTip{margin-bottom:0;font-size:13px}
 #gallery b{position:absolute;bottom:2px;left:2px;background:#423b54;color:white;border-radius:6px;padding:2px 6px;font-size:12px}
 #gallery [aria-pressed=true]{outline:3px solid #7955b5}
 @media screen{#paper canvas,#full img{filter:var(--ink-preview,none)}}
