@@ -1,23 +1,45 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="210" viewBox="0 0 1000 210" role="img" aria-labelledby="name">
-  <title id="name">MiniPrint · MXW01 · Android</title>
-  <rect width="1000" height="210" rx="26" fill="#103b39"/>
-  <g transform="translate(42 39) scale(1.38)">
-    <path fill="#118573" d="M24 4H72Q92 4 92 24V72Q92 92 72 92H24Q4 92 4 72V24Q4 4 24 4Z"/>
-    <path fill="#e1f3eb" d="M31 19H65V32H31Z M24 36H72Q78 36 78 42V62H69V50H27V62H18V42Q18 36 24 36Z"/>
-    <path fill="white" d="M31 54H65V78L57 74 48 78 39 74 31 78Z"/>
-    <path fill="#006857" d="M37 59H59V62H37Z M37 65H52V68H37Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="336" viewBox="0 0 1120 336" role="img" aria-labelledby="title">
+<title id="title">MiniPrint — печать из браузера на MXW01</title>
+<defs>
+ <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1.6" fill="#c6b5de"/></pattern>
+ <clipPath id="frame"><rect x="2" y="2" width="1116" height="332" rx="38"/></clipPath>
+</defs>
+<g clip-path="url(#frame)" font-family="DejaVu Sans, Arial, sans-serif" fill="#403552">
+ <rect width="1120" height="336" fill="#fff8ef"/>
+ <path d="M673 -12 Q576 65 632 164 T592 356H1140V-12Z" fill="#eee7fb"/>
+ <rect width="1120" height="336" fill="url(#dots)" opacity=".42"/>
+ <path d="M-50 267 Q20 222 94 310T307 324L303 371H-50" fill="#fbd8ce"/>
+ <g transform="translate(66 54)">
+  <rect width="208" height="38" rx="19" fill="#c7ecdf"/>
+  <circle cx="22" cy="19" r="6" fill="#428579"/>
+  <text x="41" y="26" font-size="18" font-weight="bold" letter-spacing="2">MXW01 · BLE</text>
+  <text x="-5" y="134" font-size="96" font-weight="bold" letter-spacing="-5">MiniPrint</text>
+  <path d="M8 152 Q195 140 429 155" fill="none" stroke="#f3b497" stroke-width="7" stroke-linecap="round"/>
+  <text y="205" font-size="31">Печать из браузера</text>
+ </g>
+ <g transform="translate(660 51) scale(1.11)" stroke="#504660" color="#504660" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" fill="none">
+  <rect x="4" y="65" width="352" height="15" rx="7" fill="#504660"/>
+  <path fill="#fffefa" d="M45 73H315V206l-15-8-15 8-15-8-15 8-15-8-15 8-15-8-15 8-15-8-15 8-15-8-15 8-15-8-15 8-15-8-15 8-15-8-15 8Z"/>
+  <path fill="#b9e5d7" d="M4 71Q7 35 33 34Q155 29 328 34Q352 35 356 71Z"/>
+
+   <path fill="#fffdf8" d="M75 41 80 7Q178 2 279 7L285 41Z"/>
+   <path d="M97 16q66-3 161 0m-162 7q53-2 108-1" stroke="#bab1ca" stroke-width="3"/>
+   <path d="M4 71Q7 35 33 34Q155 29 328 34Q352 35 356 71" fill="#b9e5d7"/>
+   <path d="M18 54q4-11 21-12l36-1m231 0 19 1" stroke="white" stroke-width="4"/>
+   <path d="M116 29h127" stroke-width="3"/>
+   <g fill="#f3aca8" stroke="none"><ellipse cx="149" cy="58" rx="8" ry="4"/><ellipse cx="211" cy="58" rx="8" ry="4"/></g>
+   <g fill="currentColor"><ellipse cx="158" cy="51" rx="2.4" ry="4"/><ellipse cx="202" cy="51" rx="2.4" ry="4"/></g>
+   <path d="M173 54q7 9 14 0m-116 1 4-6m4 6 4-6m4 6 4-6"/>
+   <circle fill="#fff3ba" cx="299" cy="52" r="6"/>
+   <path fill="#ffda86" d="m43 2 3 10 10 4-10 3-3 10-4-10-10-3 10-4z"/>
+   <path d="m313 18 2-9m6 12 7-8m-1 14 10-3" stroke="#bd7264" stroke-width="3"/>
+
+  <g stroke="none" fill="#504660" text-anchor="middle">
+   <text x="180" y="111" font-size="16" letter-spacing="3">ДОМАШНЕЕ</text>
+   <text x="180" y="148" font-weight="bold" font-size="28">Варенье</text>
+   <path fill="#f1aba8" d="M180 181c-32-20-9-33 0-19 9-14 32-1 0 19"/>
   </g>
-  <g font-family="Arial, Helvetica, sans-serif">
-    <text x="202" y="115" font-weight="700" font-size="80" letter-spacing="-3" fill="white">MiniPrint</text>
-    <text x="206" y="155" font-size="20" letter-spacing="3" fill="#a2e8cc">ANDROID  /  BLUETOOTH LE</text>
-  </g>
-  <g transform="translate(663 45) rotate(-5 140 60)">
-    <rect x="4" y="7" width="278" height="120" rx="10" fill="#062c29"/>
-    <rect width="278" height="120" rx="10" fill="#f3faf5"/>
-    <path d="M35 0V120 M243 0V120" stroke="#93b9a7" stroke-width="2" stroke-dasharray="5 6"/>
-    <g fill="#103b39" font-family="monospace" text-anchor="middle">
-      <text x="139" y="60" font-size="39" font-weight="bold" letter-spacing="2">MXW01</text>
-      <text x="139" y="89" font-size="18" letter-spacing="3">384 DOTS</text>
-    </g>
-  </g>
+ </g>
+</g>
+<rect x="2" y="2" width="1116" height="332" rx="38" fill="none" stroke="#ded2e4" stroke-width="3"/>
 </svg>
