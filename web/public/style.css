@@ -255,3 +255,14 @@ nav button:nth-child(5){background:#ffe5ef}
 .moduleFormat output{min-width:45px;text-align:center;background:#ebe6fc;font-variant-numeric:tabular-nums}
 .moduleFormat button{font-weight:800;min-width:42px}
 .moduleFormat button[aria-pressed=true]{background:#73539f;color:white}
+
+#reorderRows{font-size:13px;margin-bottom:0}
+.moduleRow{position:relative}
+.rowGrip{display:flex;align-items:center;justify-content:center;gap:4px;flex:none;min-width:40px;height:40px;border-radius:10px;background:#eae3fb;color:#604380;font-weight:700;user-select:none}
+.moduleRow:not(:only-child) .rowGrip{touch-action:none;cursor:grab;-webkit-touch-callout:none}
+.moduleRow:not(:only-child) .rowGrip:before{content:'';width:10px;height:15px;background:radial-gradient(circle,currentColor 1.3px,transparent 1.5px) 0 0/5px 5px}
+.moduleRow.dragging{opacity:.55;outline:2px dashed #8469b0}
+.moduleRow.insertBefore:before,.moduleRow.insertAfter:after{content:'';position:absolute;inset-inline:0;height:4px;border-radius:4px;background:#7955b5}
+.moduleRow.insertBefore:before{top:-9px}
+.moduleRow.insertAfter:after{bottom:-9px}
+.dragBadge{position:fixed;z-index:6;pointer-events:none;background:#604380;color:white;border-radius:12px;padding:8px 14px;box-shadow:0 4px 12px #35244540;font-weight:600}

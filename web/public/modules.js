@@ -127,13 +127,82 @@ export function modules({canvas,mono,date,render,select,getSetting,saveSetting,m
   saveSetting('modularTemplates',JSON.stringify([...saved]))
   refresh()
  }
+ const list=$('moduleRows')
+ let drag=null
+ function move(from,to){
+  if(from===to)return
+  rows.splice(to,0,...rows.splice(from,1))
+  redraw();render()
+  list.children[to].querySelector('select').focus()
+ }
+ function destination(y){
+  const boxes=Array.from(list.children,b=>b.getBoundingClientRect())
+  const i=boxes.findIndex(b=>y<b.bottom+6)
+  return i<0?boxes.length-1:i
+ }
+ function track(){
+  const d=drag
+  const top=document.querySelector('header').getBoundingClientRect().bottom
+  const bottom=$('printSlot').classList.contains('floating')?$('printBar').getBoundingClientRect().top:innerHeight
+  const speed=d.y<top+40?d.y-top-40:Math.max(0,d.y-bottom+40)
+  if(speed)window.scrollBy(0,Math.max(-18,Math.min(18,speed/3)))
+  const to=destination(d.y)
+  d.badge.style.top=Math.max(top,Math.min(bottom-40,d.y-18))+'px'
+  if(to!==d.to){
+   d.to=to
+   d.badge.textContent='Строка '+(d.from+1)+' → '+(to+1)
+   Array.from(list.children).forEach((box,i)=>{
+    box.classList.toggle('insertBefore',i===to&&to<d.from)
+    box.classList.toggle('insertAfter',i===to&&to>d.from)
+   })
+  }
+  d.frame=requestAnimationFrame(track)
+ }
+ function stopDrag(){
+  if(!drag)return
+  const d=drag
+  drag=null
+  cancelAnimationFrame(d.frame)
+  d.badge?.remove()
+  for(const box of list.children)box.classList.remove('dragging','insertBefore','insertAfter')
+  if(list.hasPointerCapture(d.id))list.releasePointerCapture(d.id)
+ }
+ list.onpointerdown=e=>{
+  const handle=e.target.closest('.rowGrip')
+  if(!handle||rows.length<2||!e.isPrimary||e.button!==0||drag)return
+  const box=handle.closest('.moduleRow')
+  drag={id:e.pointerId,from:Array.from(list.children).indexOf(box),start:e.clientY,box}
+  list.setPointerCapture(e.pointerId)
+ }
+ list.onpointermove=e=>{
+  if(!drag||drag.id!==e.pointerId)return
+  drag.y=e.clientY
+  if(drag.badge||Math.abs(drag.start-drag.y)<5)return
+  drag.box.classList.add('dragging')
+  drag.badge=document.createElement('div')
+  drag.badge.className='dragBadge'
+  drag.badge.style.left=(list.getBoundingClientRect().left+14)+'px'
+  document.body.append(drag.badge)
+  track()
+ }
+ list.onpointerup=e=>{
+  if(!drag||drag.id!==e.pointerId)return
+  const from=drag.from,to=drag.badge?destination(e.clientY):from
+  stopDrag()
+  move(from,to)
+ }
+ list.onpointercancel=list.onlostpointercapture=e=>{if(drag?.id===e.pointerId)stopDrag()}
+ window.addEventListener('blur',stopDrag)
+ window.addEventListener('keydown',e=>{if(e.key==='Escape')stopDrag()})
  function redraw(){
+  stopDrag()
+  $('reorderRows').hidden=rows.length<2
   $('moduleCount').textContent=rows.length+' / 32'
   $('addModule').disabled=rows.length===32
   $('moduleRows').replaceChildren(...rows.map((r,i)=>{
    const box=document.createElement('div')
    box.className='moduleRow'
-   box.innerHTML=`<div class="row"><output>${i+1}</output><select aria-label="Тип строки ${i+1}"></select>
+   box.innerHTML=`<div class="row"><span class="rowGrip" title="Перетащите строку">${i+1}</span><select aria-label="Тип строки ${i+1}"></select>
     <button aria-label="Выше" title="Выше">↑</button><button aria-label="Ниже" title="Ниже">↓</button>
     <button aria-label="Удалить строку ${i+1}" title="Удалить">×</button></div><div class="value"></div>`
    const type=box.querySelector('select')
@@ -142,12 +211,7 @@ export function modules({canvas,mono,date,render,select,getSetting,saveSetting,m
    type.oninput=()=>{r.type=type.value;editor()}
    const [up,down,del]=box.querySelectorAll('button')
    up.disabled=i===0;down.disabled=i===rows.length-1;del.disabled=rows.length===1
-   const move=j=>{
-    rows.splice(j,0,...rows.splice(i,1))
-    redraw();render()
-    $('moduleRows').children[j].querySelector('select').focus()
-   }
-   up.onclick=()=>move(i-1);down.onclick=()=>move(i+1)
+   up.onclick=()=>move(i,i-1);down.onclick=()=>move(i,i+1)
    del.onclick=()=>{rows.splice(i,1);redraw();render()}
    const value=box.querySelector('.value')
    function editor(){

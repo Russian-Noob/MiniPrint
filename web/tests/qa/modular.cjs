@@ -46,6 +46,26 @@ require('./common.cjs')('modular',async({p,log,mode,sim,print,raster,set})=>{
  await p.locator('#modular').screenshot({path:'modular.png'})
  const orig=(await raster())[0]
  await p.click('#modSave')
+ const grip=i=>row(i).locator('.rowGrip')
+ const center=async i=>{
+  const b=await grip(i).boundingBox()
+  return {x:b.x+b.width/2,y:b.y+b.height/2}
+ }
+ await grip(0).evaluate(e=>e.scrollIntoView({block:'start'}))
+ const a=await center(0),b=await center(1)
+ await p.mouse.move(a.x,a.y);await p.mouse.down()
+ await p.mouse.move(b.x,b.y,{steps:8});await p.mouse.up()
+ log(await row(0).locator('select').first().inputValue()==='date'&&
+  (await raster())[0].hash!==orig.hash,'drag down with mouse')
+ await p.setViewportSize({width:360,height:900})
+ await grip(0).evaluate(e=>e.scrollIntoView({block:'start'}))
+ const session=await p.context().newCDPSession(p)
+ const start=await center(1),end=await center(0)
+ for(const [type,touchPoints] of [['touchStart',[start]],['touchMove',[end]],['touchEnd',[]]])
+  await session.send('Input.dispatchTouchEvent',{type,touchPoints})
+ await p.waitForFunction(()=>document.querySelector('.moduleRow select').value==='text')
+ log((await raster())[0].hash===orig.hash,'touch restores order and formatting')
+ await p.setViewportSize({width:1280,height:820})
  await row(0).locator('button').nth(1).click()
  log((await raster())[0].hash!==orig.hash,'reorder')
  await row(0).locator('button').nth(2).click()
@@ -79,6 +99,13 @@ require('./common.cjs')('modular',async({p,log,mode,sim,print,raster,set})=>{
      jobs.reduce((n,j)=>n+j[0],0)===(await raster())[0].h,'32 rows and print',jobs)
  const parts=await p.evaluate(()=>window.parts)
  parts.forEach((v,i)=>require('fs').writeFileSync('module-part-'+i+'.bin',Buffer.from(v)))
+ await grip(0).evaluate(e=>e.scrollIntoView({block:'center'}))
+ const first=await center(0),before=await p.evaluate(()=>scrollY)
+ await p.mouse.move(first.x,first.y);await p.mouse.down()
+ await p.mouse.move(first.x,810,{steps:5})
+ await p.waitForFunction(y=>scrollY>y+100,before,{timeout:3000})
+ await p.keyboard.press('Escape');await p.mouse.up()
+ log(!(await p.locator('.dragBadge').count())&&await row(0).locator('select').first().inputValue()==='text','autoscroll and cancel')
  await p.context().setOffline(true);await p.reload();await mode(5)
  await p.setInputFiles('#modJson',{name:'old.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(
   [['old',{size:27,bold:true,rows:[{type:'text',text:'Old',photo:'',qr:'',days:0,fixed:''}]}]]))})
