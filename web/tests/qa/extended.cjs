@@ -1,17 +1,20 @@
-require('./common.cjs')('extended',async({p,log,mode,sim,print,raster})=>{
+require('./common.cjs')('extended',async({p,log,mode,sim,print,raster,set})=>{
  await mode(2)
  await sim()
- await p.fill('#lengthMm','1000')
- await p.focus('#note');await p.keyboard.press('Control+a');await p.keyboard.insertText('Тест\n'.repeat(180))
+ await set('size',16)
+ const full=Array(400).fill('Тест').join('\n')
+ await p.focus('#note');await p.keyboard.press('Control+a');await p.keyboard.insertText(full)
  const [page]=await raster()
  const jobs=await print()
- log(page.w===384&&page.h===8000&&page.ink>0&&jobs.length===8&&jobs.every(j=>j[2])&&
-     jobs.reduce((n,j)=>n+j[0],0)===8000,'one metre',jobs)
+ log(page.w===384&&page.h===8000&&page.ink>0&&jobs.length===8&&jobs.every(j=>j[2]&&j[0]<=1024&&j[0]%20===0)&&
+     jobs.reduce((n,j)=>n+j[0],0)===8000,'one metre without split lines',jobs)
  log(await p.locator('#cuts span').count()===7,'seven guides')
- await p.fill('#lengthMm','1001')
- log(await p.inputValue('#lengthMm')==='1000','clamp')
- await p.focus('#note');await p.keyboard.press('Control+a');await p.keyboard.insertText('a\n'.repeat(200))
- log(!(await print()).length,'overflow not printed')
+ await p.locator('#note').press('Control+End')
+ await p.locator('#note').press('Enter')
+ log(!(await print()).length&&await p.inputValue('#note')===full+'\n'&&
+     (await p.innerText('#message')).includes('1 м'),'overflow retained and blocked')
+ await p.fill('#note','Тест')
+ log((await raster())[0].h===36&&(await print()).length===1,'shorten automatically')
  await mode(1)
  await p.fill('#second','Ш'.repeat(96))
  log((await p.inputValue('#second')).length<96&&+await p.innerText('#points')>=16&&

@@ -3,9 +3,11 @@ require('./common.cjs')('text',async({p,log,mode,raster,set,sim,print})=>{
  const fill=s=>p.fill('#note',s)
  for(let n=16;n<=96;n++){
   await fill('');await set('size',n)
-  const max=Math.round(4992/n)
-  await fill('Я'.repeat(max+5))
-  log((await p.inputValue('#note')).length===max&&(await p.innerText('#count'))===max+' / '+max,'limit '+n)
+  const input='Я'.repeat(Math.round(4992/n)+5)
+  await fill(input)
+  const h=await p.locator('#paper canvas').evaluate(c=>c.height)
+  log(await p.inputValue('#note')===input&&h>120&&h<=8000&&
+   (await p.innerText('#count')).endsWith('/ 1 000 мм'),'auto height '+n,h)
  }
  for(const s of ['','   ','\n\t','\u200b','Я','😀','Лосось 20','HELLO 123','中文测试','مرحبا','е\u0301','1\n\n2','Д'.repeat(52),'1\n'.repeat(26)]){
   await fill(s)

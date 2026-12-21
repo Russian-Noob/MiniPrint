@@ -292,3 +292,7 @@ nav button:nth-child(5){background:#ffe5ef}
 #effects button{flex:1}
 #effects #rotate,#cropTools #fit{width:100%;margin-top:10px}
 #resetEdits{width:100%;margin-top:10px}
+
+#count{white-space:nowrap;font-variant-numeric:tabular-nums}
+#note[aria-invalid=true]{border-color:#b12d48}
+article:has(#note[aria-invalid=true]) #count{color:#97243c;background:#ffeaef}

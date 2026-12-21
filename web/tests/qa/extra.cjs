@@ -27,7 +27,7 @@ require('./common.cjs')('extra',async({p,log,mode,sim,print,raster,set})=>{
  await p.fill('#note','A'.repeat(52))
  await p.locator('#note').press('Home')
  await p.locator('#note').press('Enter')
- log((await p.inputValue('#note')).length===52,'enter at limit')
+ log((await p.inputValue('#note')).length===53,'enter beyond old limit')
  await p.context().setOffline(true);await p.reload()
  await mode(2);await p.fill('#note','Офлайн')
  log((await raster())[0].ink>0,'offline text')

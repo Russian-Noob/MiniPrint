@@ -42,18 +42,25 @@ function mono(g,dither=false,brightness=0,contrast=1,negative=false){
  g.canvas.hasInk=ink
  return g.canvas
 }
-function wrap(g,s){
+function wrap(g,s,maxLines){
  const lines=[]
- for(const para of s.split('\n')){
-  let rest=Array.from(para)
-  while(rest.length){
-   let n=1
-   while(n<rest.length && g.measureText(rest.slice(0,n+1).join('')).width<=368)n++
-   if(n===rest.length)break
-   const space=rest.lastIndexOf(' ',n)
-   lines.push(rest.splice(0,space>0?space+1:n).join('').trimEnd())
+ for(const para of s.split('\n',maxLines+1)){
+  if(lines.length===maxLines)return null
+  const chars=Array.from(para)
+  let start=0
+  while(start<chars.length){
+   let end=start+1
+   while(end<chars.length&&g.measureText(chars.slice(start,end+1).join('')).width<=368)end++
+   if(end===chars.length)break
+   let space=end
+   while(space>start&&chars[space]!==' ')space--
+   if(space>start)end=space+1
+   lines.push(chars.slice(start,end).join('').trimEnd())
+   start=end
+   if(start===chars.length)break
+   if(lines.length===maxLines)return null
   }
-  lines.push(rest.join(''))
+  if(start<chars.length||!chars.length)lines.push(chars.slice(start).join(''))
  }
  return lines
 }
@@ -101,45 +108,36 @@ function label(){
  })
  return mono(g)
 }
-const lengthMm=$('lengthMm')
-const pageRows=()=>Math.min(1000,Math.max(0,Math.round(+lengthMm.value)))*8
-const textLimit=size=>Math.round(4992/size)*Math.max(1,Math.ceil(pageRows()/1024))
-lengthMm.oninput=()=>{
- if(+lengthMm.value>1000)lengthMm.value=1000
- if(+lengthMm.value<0)lengthMm.value=''
-}
 const note=$('note')
-const lengthOf=s=>Array.from(s).length
-note.addEventListener('beforeinput',e=>{
- if(e.inputType.startsWith('insert')&&note.selectionStart===note.selectionEnd&&
-    lengthOf(note.value)>=textLimit(sizes[1])&&!e.isComposing)e.preventDefault()
-})
-note.addEventListener('input',()=>{
- // Remove only excess inserted characters, preserving text after the caret.
- const end=note.selectionEnd
- const suffix=note.value.slice(end)
- const room=Math.max(0,textLimit(sizes[1])-lengthOf(suffix))
- const prefix=Array.from(note.value.slice(0,end))
- if(prefix.length>room)note.setRangeText('',prefix.slice(0,room).join('').length,end,'end')
-})
+const maxTextRows=8000 // 8 dots/mm, one metre
 function text(){
- const n=sizes[1], max=textLimit(n), s=note.value,len=lengthOf(s)
- $('count').textContent=len+' / '+max
- if(len>max){valid=false;msg('Уменьшите шрифт или удалите лишние символы.');return canvas(120).canvas}
- if(!s.trim())valid=false
+ const n=sizes[1],s=note.value,step=Math.ceil(n*1.22)
  const font=(bold[1]?'bold ':'')+n+'px '+$('family').value
  const tmp=canvas(1);tmp.font=font
- const lines=wrap(tmp,s),step=Math.ceil(n*1.22),needed=lines.length*step+16
- const height=pageRows()||Math.min(8000,needed)
- if(needed>height){
+ const lines=wrap(tmp,s,Math.floor(maxTextRows/step))
+ note.setAttribute('aria-invalid',!lines)
+ if(!lines){
   valid=false
-  msg('Нужно '+Math.ceil(needed/8)+' мм. Увеличьте длину, уменьшите шрифт или сократите текст.')
+  $('count').textContent='Больше 1 м'
+  if(!busy)msg('Текст длиннее 1 м. Уменьшите шрифт или сократите текст. Текст сохранён в поле ввода.')
   return canvas(120).canvas
  }
+ if(!s.trim())valid=false
+ const height=Math.min(maxTextRows,lines.length*step+16)
+ const margin=Math.floor((height-lines.length*step)/2)
+ $('count').textContent=(s.trim()?(height/8).toLocaleString('ru-RU',{maximumFractionDigits:1}):0)+' / 1 000 мм'
  const g=canvas(height)
  g.font=font;g.textAlign=$('align').value;g.textBaseline='middle'
- lines.forEach((s,i)=>g.fillText(s,({center:192,left:8,right:376})[g.textAlign],8+step*(i+.5),368))
- return mono(g)
+ const x={center:192,left:8,right:376}[g.textAlign]
+ lines.forEach((line,i)=>g.fillText(line,x,margin+step*(i+.5),368))
+ const page=mono(g)
+ // Keep every printer job within 1024 dots and split only between lines.
+ page.cuts=[]
+ for(let start=0;height-start>1024;){
+  start=margin+Math.floor((start+1024-margin)/step)*step
+  page.cuts.push(start)
+ }
+ return page
 }
 function photoSize({photo,angle}){
  return angle%2?[photo.height,photo.width]:[photo.width,photo.height]
@@ -280,22 +278,7 @@ fields.forEach(f=>{
  })
 })
 $('first').oninput=()=>offset=null
-$('size').oninput=e=>{
- let size=+e.target.value
- if(mode===1){
-  const len=lengthOf(note.value)
-  while(size>+e.target.min&&textLimit(size)<len)size--
-  if(size!==+e.target.value){
-   e.target.value=size
-   e.stopPropagation()
-   sizes[1]=size
-   render()
-   msg('Чтобы увеличить шрифт, сократите текст.')
-   return
-  }
- }
- sizes[mode]=size
-}
+$('size').oninput=e=>sizes[mode]=+e.target.value
 $('bold').onclick=()=>{bold[mode]=!bold[mode];select(mode)}
 $('editor').oninput=e=>{if(e.target.type!=='file')render()}
 function updateDensity(){
