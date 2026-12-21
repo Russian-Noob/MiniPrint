@@ -71,8 +71,15 @@ function fitsLabel(rows,b){
   (i===1&&!rows[2].trim()&&Array.from(s).some((_,j,a)=>
     g.measureText(a.slice(0,j).join('').trim()).width<=368&&g.measureText(a.slice(j).join('').trim()).width<=368))))
 }
+let labelMm=15
+$('labelFormat').onclick=()=>{
+ labelMm=labelMm===15?30:15
+ sizes[0]=Math.min(sizes[0],labelMm*8/3)
+ select(0)
+}
 function label(){
- const g=canvas(120)
+ const rowHeight=labelMm*8/3
+ const g=canvas(rowHeight*3)
  if(offset!==null)$('first').value=date(offset)
  const rows=fields.map(f=>f.value.trim())
  if(!rows.some(Boolean))valid=false
@@ -104,7 +111,7 @@ function label(){
  g.textAlign='center'
  rows.forEach((s,i)=>{
   const m=g.measureText(s)
-  g.fillText(s,192,20+40*i+(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2,368)
+  g.fillText(s,192,rowHeight*(i+.5)+(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2,368)
  })
  return mono(g)
 }
@@ -242,7 +249,7 @@ function render(){
  $('heightDots').textContent=rows
  $('heightMm').textContent='≈ '+length+' мм'
  $('dimensions').setAttribute('aria-label','Ширина 384 точки, высота '+rows+' точек, примерно '+length+' мм')
- const caption=mode===0?'50 × 15 мм':!valid?'Нет данных для печати':mode===3?pages.length+' стр.':''
+ const caption=mode===0?$('labelFormat').textContent:!valid?'Нет данных для печати':mode===3?pages.length+' стр.':''
  $('measure').textContent=caption
  $('measure').hidden=!caption
  markParts()
@@ -256,7 +263,11 @@ function select(i){
  })
  document.querySelectorAll('article').forEach((a,j)=>a.hidden=i!==j)
  $('transfer').hidden=i!==0;$('font').hidden=i>1
- $('size').max=i===1?96:40;$('size').value=sizes[i]||40
+ const format=$('labelFormat')
+ format.textContent='50 × '+labelMm+' мм'
+ format.title='Переключить на 50 × '+(labelMm===15?30:15)+' мм'
+ format.setAttribute('aria-label',format.textContent+'. '+format.title)
+ $('size').max=i===1?96:labelMm*8/3;$('size').value=sizes[i]||40
  $('bold').setAttribute('aria-pressed',!!bold[i])
  render()
 }
@@ -314,9 +325,9 @@ function saveSetting(k,v){
  catch{storageWarning()}
 }
 function checkTemplate(k,a){
- if(typeof k!=='string'||!k.trim()||k.length>96||!Array.isArray(a)||a.length!==6||
+ if(typeof k!=='string'||!k.trim()||k.length>96||!Array.isArray(a)||(a.length!==6&&(a.length!==7||![15,30].includes(a[6])))||
     !a.slice(0,3).every(s=>typeof s==='string'&&s.length<=96)||
-    !Number.isInteger(a[3])||a[3]<16||a[3]>40||typeof a[4]!=='boolean'||
+    !Number.isInteger(a[3])||a[3]<16||a[3]>(a[6]===30?80:40)||typeof a[4]!=='boolean'||
     !Number.isInteger(a[5])||Math.abs(a[5])>3650&&a[5]!==-2147483648)throw Error()
 }
 const templates=new Map()
@@ -337,7 +348,7 @@ function refresh(write=true){
 $('save').onclick=()=>{
  const name=prompt('Название шаблона',$('templates').value)?.trim()
  if(!name||templates.has(name)&&!confirm('Заменить шаблон?'))return
- const entry=[...fields.map(f=>f.value),sizes[0],bold[0],offset??-2147483648]
+ const entry=[...fields.map(f=>f.value),sizes[0],bold[0],offset??-2147483648,labelMm]
  try{checkTemplate(name,entry)}catch{return msg('Проверьте шаблон. Название и строки — до 96 символов.')}
  if(!valid)return msg('Добавьте текст, который помещается на этикетке.')
  templates.set(name,entry)
@@ -347,6 +358,7 @@ $('templates').onchange=e=>{
  const a=templates.get(e.target.value)
  if(!a)return
  fields.forEach((f,i)=>f.value=a[i])
+ labelMm=a[6]??15
  sizes[0]=a[3];bold[0]=a[4];offset=a[5]===-2147483648?null:a[5]
  select(0)
 }
@@ -552,7 +564,7 @@ function choosePhoto(item){
  $('appendPhoto').disabled=album.length>=5
  $('original').src=item.thumb
  const [w,h]=photoSize(item)
- source.style.width='min(100%, max(88px, '+(52*w/h)+'vh))'
+ source.style.width='min(calc(100% - 32px), max(88px, '+(52*w/h)+'vh))'
  $('light').value=item.light
  selectRegion(item.active)
 }
@@ -816,7 +828,7 @@ let installer
 window.onbeforeinstallprompt=e=>{e.preventDefault();installer=e}
 $('install').onclick=()=>installer?installer.prompt():alert('В Chrome откройте меню ⋮ и выберите «Добавить на главный экран».')
 const hosted=location.origin!=='http://127.0.0.1:8765'&&location.origin!=='http://localhost:8765'
-if(hosted)$('privacy').textContent='Обработка на вашем устройстве. Для Word и Excel при первом открытии загружается LibreOffice (до 250 МБ). На телефоне лучше использовать PDF.'
+if(hosted)$('privacy').textContent='Обработка на вашем устройстве. Для Word и Excel при первом открытии загружается LibreOffice (до 250 МБ). Браузер сохранит библиотеку для повторного открытия, если хватит места. Для экономии трафика используйте PDF.'
 if('serviceWorker' in navigator){
  navigator.serviceWorker.register('./sw.js').then(async registration=>{
   if(!hosted||crossOriginIsolated)return

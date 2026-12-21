@@ -56,6 +56,13 @@ summary{cursor:pointer;font-weight:600}
 .online #connect{box-shadow:none}
 .online #connect:hover{background:#f6f1fc}
 #connect:active,#print:active{transform:translateY(2px);box-shadow:none}
+#labelFormat{margin-left:auto;background:#f2efff;color:#624583;font:600 13px Arial;padding:6px 9px;white-space:nowrap;min-height:38px;border-color:transparent}
+#labelFormat:hover{border-color:#977ec4}
+#labelFormat:after{content:"⇅";font-size:16px}
+.row:has(#templates){flex-wrap:wrap}
+#templates{flex:1 1 158px;min-width:0}
+.templateActions{display:flex;gap:10px;flex:auto}
+#save{flex:auto}
 #save,#calendar{background:#f4efff;color:#614381}
 #plus,#minus{background:#f9f6fc;font-size:20px;width:42px}
 #stage #measure{display:inline-block;background:#fffcf4;border:1px dashed #b6a4c0;color:#564a6a}
@@ -124,6 +131,7 @@ input[type=date]{display:block}
 @media(max-width:800px){main{grid-template-columns:100%;padding:14px;gap:14px}html{scroll-padding-top:164px}.topbar{padding:9px 14px;flex-wrap:wrap;gap:5px 8px}.brand{font-size:19px;gap:6px;margin-right:auto}#device{order:4;flex:0 0 100%;margin:0;padding:4px 0 0;border:none;border-top:1px solid #eee}.deviceLine{font-size:14px;gap:4px 8px}#hint{font-size:13px;margin:0}#battery{margin-left:auto}#state{font-size:12px}header img{width:30px}nav button{flex-direction:column;font-size:12px;padding:7px 1px}nav{gap:6px}section{padding:16px}button{padding:8px}#connect{font-size:12px}#connect svg{display:none}#stage{flex:auto;padding:22px 10px}h2{margin-bottom:10px}.row,label{margin-top:12px}#file,#photo{width:100%}}
 #png,#system{flex:1}
 #printSlot,#printBar{display:contents}
+@media screen and (min-width:801px){#copyControls{margin-bottom:14px}}
 @media screen and (max-width:800px){
  html{scroll-padding-bottom:calc(86px + env(safe-area-inset-bottom) + var(--notice-height,0px))}
  #printSlot{display:block;height:calc(78px + env(safe-area-inset-bottom));margin:8px -10px 0}

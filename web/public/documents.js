@@ -24,16 +24,21 @@ async function convert(bytes,name,progress,signal){
   progress('Загрузка LibreOffice…')
   const paths=createWasmPaths(path(''))
   const urls=[]
-  let loaded=0
+  let loaded=0,reported=-1
   try{
    // Start the worker's initialization timeout only after both large downloads.
    for(const key of ['sofficeWasm','sofficeData']){
     const response=await fetch(paths[key],{signal})
     if(!response.ok)throw Error('LibreOffice '+response.status)
+    const cached=response.headers.get('X-MiniPrint-Cache')==='hit'
     const stream=response.body.pipeThrough(new TransformStream({
      transform(chunk,controller){
       loaded+=chunk.byteLength
-      progress('Загрузка LibreOffice · '+Math.floor(loaded/1e6)+' из 247 МБ')
+      const mb=Math.floor(loaded/1e6)
+      if(mb!==reported){
+       reported=mb
+       progress((cached?'Чтение из кеша':'Загрузка')+' LibreOffice · '+mb+' из 247 МБ')
+      }
       controller.enqueue(chunk)
      }
     }))
@@ -64,7 +69,8 @@ async function convert(bytes,name,progress,signal){
 }
 export async function readPages(file,ext,progress,signal,onPage){
  let data=new Uint8Array(await file.arrayBuffer())
- if(ext!=='pdf')data=await convert(data,file.name,progress,signal)
+ if(ext==='docx'||ext==='xlsx')data=await convert(data,file.name,progress,signal)
+ else if(ext!=='pdf')throw Error('Неизвестный формат')
  signal.throwIfAborted()
  const pdf=await import('./vendor/pdf.min.mjs')
  pdf.GlobalWorkerOptions.workerSrc=path('pdf.worker.min.mjs')

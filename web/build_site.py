@@ -61,6 +61,13 @@ patch_runtime('browser.worker.global.js', [
      '{MAX_CONCURRENCY:"1",VCL_NO_THREAD_IMPORT:"1",VCL_NO_THREAD_SCALE:"1",'
      'SC_NO_THREADED_CALCULATION:"1",SV_APP_CPUTHREADS:"1"})],mainScriptUrlOrBlob:'),
 ])
+# Only changes to the patched converter itself invalidate the large downloads.
+office_revision = hashlib.sha256()
+for asset in sorted([*vendor.glob('browser.*'), *vendor.glob('soffice.*')]):
+    office_revision.update(asset.name.encode())
+    with asset.open('rb') as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            office_revision.update(chunk)
 sw = out / 'sw.js'
 revision = hashlib.sha256(b''.join(p.read_bytes() for p in sorted((root/'web/public').iterdir()) if p.is_file()))
 revision.update(Path(__file__).read_bytes())
@@ -69,4 +76,5 @@ for folder in ['standard_fonts', 'wasm']:
     pdf_assets.extend(p.relative_to(out).as_posix() for p in sorted((vendor/folder).iterdir())
                       if not p.name.startswith('LICENSE'))
 sw.write_text(sw.read_text().replace('miniprint-site-v2','miniprint-site-'+revision.hexdigest()[:12])
+              .replace('miniprint-office-v1', 'miniprint-office-'+office_revision.hexdigest()[:16])
               .replace('const pdfAssets=[]', 'const pdfAssets='+json.dumps(pdf_assets)))
