@@ -324,3 +324,7 @@ article:has(#note[aria-invalid=true]) #count{color:#97243c;background:#ffeaef}
 .decoration .decorScale{display:flex;align-items:center;gap:8px;font-size:13px;margin:10px 0 0}
 .decoration .decorScale input[type=range]{margin:0;width:0;min-width:32px}
 .decoration .decorScale output{min-width:36px;margin:0;padding:6px;text-align:center;background:#ebe6fc}
+
+#updateNotice{display:flex;align-items:center;justify-content:center;gap:12px;padding:6px 14px;background:#efe9ff;color:#523775;font-size:13px}
+#updateNotice span{flex:0 1 auto}
+#applyUpdate{background:#71529e;color:white}

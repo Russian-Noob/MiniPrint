@@ -719,7 +719,6 @@ for(const id of ['auto','retry']){
 let installer
 window.onbeforeinstallprompt=e=>{e.preventDefault();installer=e}
 $('install').onclick=()=>installer?installer.prompt():alert('В Chrome откройте меню ⋮ и выберите «Добавить на главный экран».')
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js')
 $('system').onclick=()=>{render();if(valid)window.print();else msg('Добавьте содержимое для печати.')}
 $('png').onclick=()=>{
  render()
@@ -752,6 +751,7 @@ function controls(){
  $('print').disabled=connecting||checking||(busy&&cancelled)
  $('print').querySelector('b').textContent=busy?(cancelled?'Остановка…':'Остановить'):printer?'Печать':'Подключить принтер'
  $('line').hidden=!busy
+ $('applyUpdate').disabled=busy||connecting||checking
 }
 function hint(){
  const low=batteryLevel!==null&&batteryLevel<=20
@@ -961,4 +961,43 @@ $('print').onclick=async()=>{
   await link.stop().catch(()=>{})
   job('failed',cancelled?'Печать остановлена':'Ошибка печати',explain(e)+' · полных копий '+done+' из '+total+'. Проверьте ленту.')
  }finally{busy=false;wake?.release().catch(()=>{});controls()}
+}
+
+// Keep edits, active print jobs and the Bluetooth session intact on upgrades.
+if('serviceWorker' in navigator){
+ const sw=navigator.serviceWorker
+ let edited=false,refreshing=false
+ for(const event of ['input','change','click','pointerdown']){
+  document.addEventListener(event,e=>{
+   if(e.target.closest('#editor,#preview,dialog'))edited=true
+  },true)
+ }
+ const reload=()=>{
+  if(refreshing||busy||connecting||checking)return
+  refreshing=true
+  location.reload()
+ }
+ $('applyUpdate').onclick=reload
+ const askVersion=()=>sw.controller?.postMessage('version')
+ sw.addEventListener('message',e=>{
+  if(e.source!==sw.controller||!e.data?.miniPrintVersion)return
+  if(e.data.miniPrintVersion===document.documentElement.dataset.version)return
+  if(edited||printer||busy||checking||connecting||document.querySelector('dialog[open]')){
+   $('updateNotice').hidden=false
+  }else reload()
+ })
+ sw.addEventListener('controllerchange',askVersion)
+ askVersion()
+ sw.register('./sw.js',{updateViaCache:'none'}).then(registration=>{
+  const check=()=>{
+   if(document.hidden||!navigator.onLine)return
+   askVersion()
+   if(!registration.installing)registration.update().catch(()=>{})
+  }
+  window.addEventListener('online',check)
+  window.addEventListener('pageshow',e=>{if(e.persisted)check()})
+  document.addEventListener('visibilitychange',check)
+  setInterval(check,300000)
+  if(registration.active)check()
+ }).catch(()=>{})
 }

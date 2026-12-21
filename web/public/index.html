@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="ru" data-version="miniprint-site-v3"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MiniPrint</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="192.png"><link rel="stylesheet" href="style.css">
 <header>
  <div class="topbar">
@@ -12,6 +12,10 @@
   </div>
   <button id="connect"><i>Bluetooth</i><b id="action">Подключить</b></button>
   <button title="Настройки" id="settings"><i>Settings</i></button>
+ </div>
+ <div id="updateNotice" role="status" hidden>
+  <span>Доступна новая версия. Сохраните изменения перед обновлением.</span>
+  <button id="applyUpdate">Обновить</button>
  </div>
  <div id="line" hidden></div>
 </header>

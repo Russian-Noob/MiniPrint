@@ -19,5 +19,7 @@ revision = hashlib.sha256()
 for asset in sorted(source.iterdir()):
     if asset.is_file():
         revision.update(asset.read_bytes())
-sw = out / 'sw.js'
-sw.write_text(sw.read_text().replace('miniprint-site-v3', 'miniprint-site-'+revision.hexdigest()[:12]))
+for filename in ('sw.js', 'index.html'):
+    asset = out / filename
+    text = asset.read_text(encoding='utf-8')
+    asset.write_bytes(text.replace('miniprint-site-v3', 'miniprint-site-'+revision.hexdigest()[:12]).encode())
