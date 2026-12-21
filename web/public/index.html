@@ -26,16 +26,35 @@
 <label>Строка 3<input id="third" value="20"></label>
 <p>Оставьте третью строку пустой для переноса длинного названия.</p>
 </article>
-<article hidden><h2>Текст <small id="count"></small></h2><textarea id="note" rows="5" placeholder="Введите текст">MiniPrint</textarea>
+<article hidden><h2>Текст <small id="count"></small></h2><label>Длина страницы, мм (до 1000)<input type="number" id="lengthMm" min="1" max="1000" placeholder="Авто"></label><textarea id="note" rows="5" placeholder="Введите текст">MiniPrint</textarea>
 <div class="row"><select id="family"><option value="Arial">Без засечек</option><option value="Georgia">С засечками</option><option value="monospace">Моноширинный</option></select><select id="align"><option value="center">По центру</option><option value="left">Слева</option><option value="right">Справа</option></select></div></article>
-<article hidden><h2>Фото</h2><input id="photo" type="file" accept="image/*"><p>Перетаскивайте фото в предпросмотре, чтобы изменить положение.</p><div class="row"><button id="fit">Фото целиком</button><button id="rotate"><i>RotateCw</i>Повернуть</button></div><label>Масштаб<input id="zoom" type="range" min="100" max="400" value="100"></label><label>Высота кадра, мм<input id="crop" type="range" min="10" max="128"></label><label>Яркость<input id="light" type="range" min="-100" max="100" value="0"></label></article>
+<article hidden><h2>Кадрирование</h2>
+<p>Выберите до пяти фото. Они напечатаются по порядку, вместе со всеми выбранными участками.</p>
+<input id="photo" type="file" multiple accept="image/*" aria-label="Выбрать новый набор фотографий">
+<p id="photoStatus" role="status" hidden></p>
+<div id="cropTools" hidden>
+ <div id="gallery" aria-label="Фотографии в порядке печати"></div>
+ <div class="row"><button id="appendPhoto"><i>Plus</i>Добавить</button><button id="deletePhoto"><i>Trash2</i>Убрать фото</button></div>
+ <input id="morePhotos" type="file" multiple accept="image/*" hidden>
+ <p>Потяните за угол рамки или выделите область на фото. Перетащите рамку, чтобы сдвинуть её.</p>
+ <div id="cropSource" tabindex="0" aria-label="Кадрирование. Стрелки перемещают рамку, Shift со стрелками меняет её размер.">
+  <img id="original" alt="Исходное фото" draggable="false">
+  <div id="frame"><b data-edge="nw"></b><b data-edge="ne"></b><b data-edge="sw"></b><b data-edge="se"></b></div>
+ </div>
+ <div class="row"><strong>Участки</strong><output id="cropSize"></output></div>
+ <div id="regions" class="row" aria-label="Участки в порядке печати"></div>
+ <div class="row"><button id="addRegion"><i>Plus</i>Участок</button><button id="removeRegion"><i>Trash2</i>Удалить</button></div>
+ <div class="row"><button id="fit">Фото целиком</button><button id="rotate"><i>RotateCw</i>Повернуть</button></div>
+ <p>Каждый участок печатается отдельно по номеру. Яркость применяется ко всем участкам выбранного фото.</p>
+</div>
+<label for="light">Яркость</label><div class="row scale"><input id="light" type="range" min="-100" max="100" value="0"><output for="light" id="lightValue">50%</output></div></article>
 <article hidden><h2>Документ</h2><p id="privacy">Выбирайте только доверенные файлы. Для обработки файл передаётся локальному серверу MiniPrint на компьютере.</p><input id="file" type="file" accept=".xlsx,.docx,.pdf"><p>Word, Excel или PDF до 20 МБ и 40 страниц. Масштаб каждой страницы подбирается по ширине ленты. Мелкий текст может стать нечитаемым.</p><label><input id="trim" type="checkbox" checked> Убрать пустые поля и увеличить содержимое</label><strong id="result"></strong></article>
 <div id="font"><label>Размер шрифта</label><div class="row"><input type="range" min="16" max="40" value="40" id="size"><output id="points"></output><button id="bold" aria-pressed="false" title="Жирный">Ж</button></div></div>
 <div class="row" id="transfer"><button id="load"><i>Upload</i>Импорт</button><input id="json" type="file" accept=".json" hidden><button id="export"><i>Download</i>Экспорт</button></div>
 </section>
 <section id="preview"><h2>Предпросмотр<span></span><button title="Увеличить" id="expand"><i>Expand</i></button></h2>
-<div id="stage">
- <div class="printer" aria-hidden="true">
+<p id="storageWarning" role="status" hidden></p><div id="stage">
+ <div id="drawing"><div class="printer" aria-hidden="true">
   <svg class="face" viewBox="0 0 360 74">
    <path fill="#fffdf8" d="M75 41 80 7Q178 2 279 7L285 41Z"/>
    <path d="M97 16q66-3 161 0m-162 7q53-2 108-1" stroke="#bab1ca" stroke-width="3"/>
@@ -50,9 +69,14 @@
    <path d="m313 18 2-9m6 12 7-8m-1 14 10-3" stroke="#bd7264" stroke-width="3"/>
   </svg>
  </div>
- <div id="paper"></div><small id="measure"></small>
+ <div id="sheet"><div id="paper"></div><div id="cuts" aria-hidden="true"></div>
+  <div id="dimensions" hidden>
+   <div class="axis across"><span aria-label="Ширина в точках">384</span></div>
+   <div class="axis along"><span id="heightDots"></span><span id="heightMm"></span></div>
+  </div>
+ </div></div><small id="partsInfo"></small><small id="measure"></small>
 </div>
-<div class="row"><strong>Плотность</strong><input id="density" aria-label="Плотность печати" type="range" min="50" max="100" value="100"><output id="power">100</output></div>
+<div class="row"><strong>Плотность</strong><input id="density" aria-label="Плотность печати" type="range" min="50" max="100" value="100"><output id="power" for="density">100%</output></div>
 <div class="row" id="copyControls"><strong>Копии</strong><span></span><button id="minus" aria-label="Уменьшить количество копий">−</button><output id="copies" aria-label="Копии">1</output><button id="plus" aria-label="Увеличить количество копий">+</button></div>
 <div id="job" hidden>
 <div role="status" id="jobTitle"></div><div id="jobDetail"></div>

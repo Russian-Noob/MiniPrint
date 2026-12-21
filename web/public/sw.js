@@ -10,7 +10,13 @@ self.onfetch=e=>{
  if(e.request.method!=='GET'||!e.request.url.startsWith(self.registration.scope))return
  e.respondWith((async()=>{
   const store=await caches.open(cache)
-  const response=await store.match(e.request)||await fetch(e.request)
+  const saved=await store.match(e.request)
+  const response=saved||await fetch(e.request)
+  const file=e.request.url.slice(self.registration.scope.length)
+  if(!saved&&response.status===200&&/^vendor\/(browser|soffice)[.]/.test(file)){
+   // Cache only requested Office dependencies. Quota errors must not block opening.
+   e.waitUntil(store.put(e.request,response.clone()).catch(()=>{}))
+  }
   if((e.request.mode!=='navigate'&&e.request.destination!=='worker')||!response.ok)return response
   const headers=new Headers(response.headers)
   headers.set('Cross-Origin-Opener-Policy','same-origin')

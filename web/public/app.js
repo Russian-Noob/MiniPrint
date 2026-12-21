@@ -2,7 +2,7 @@ import {Printer,raster} from './printer.js'
 const $=id=>document.getElementById(id)
 document.querySelectorAll('i').forEach(i=>i.outerHTML='<svg><use href="icons.svg#'+i.textContent+'"/></svg>')
 const msg=t=>$('message').textContent=t
-let mode=0, offset=0, sizes=[40,36], bold=[false,false], pages=[], photo, angle=0, dx=0, dy=0, valid=false, copies=1, busy=false
+let mode=0, offset=0, sizes=[40,36], bold=[false,false], pages=[], valid=false, copies=1, busy=false
 const fields=['first','second','third'].map($)
 function date(n){
  const d=new Date()
@@ -40,15 +40,23 @@ function wrap(g,s){
  const lines=[]
  for(const para of s.split('\n')){
   let rest=Array.from(para)
-  while(rest.length && g.measureText(rest.join('')).width>368){
+  while(rest.length){
    let n=1
    while(n<rest.length && g.measureText(rest.slice(0,n+1).join('')).width<=368)n++
+   if(n===rest.length)break
    const space=rest.lastIndexOf(' ',n)
    lines.push(rest.splice(0,space>0?space+1:n).join('').trimEnd())
   }
   lines.push(rest.join(''))
  }
  return lines
+}
+function fitsLabel(rows,b){
+ const g=canvas(1)
+ g.font=(b?'bold ':'')+'16px Arial'
+ return rows.every((s,i)=>s.length<=96 && (g.measureText(s.trim()).width<=368 ||
+  (i===1&&!rows[2].trim()&&Array.from(s).some((_,j,a)=>
+    g.measureText(a.slice(0,j).join('').trim()).width<=368&&g.measureText(a.slice(j).join('').trim()).width<=368))))
 }
 function label(){
  const g=canvas(120)
@@ -60,19 +68,26 @@ function label(){
  g.font=font(n)
  if(!rows[2] && g.measureText(rows[1]).width>368){
   const chars=Array.from(rows[1])
+  const min=canvas(1);min.font=font(16)
   let best=Infinity
   for(let i=1;i<chars.length;i++){
    const a=chars.slice(0,i).join('').trim(),b=chars.slice(i).join('').trim()
    const width=Math.max(g.measureText(a).width,g.measureText(b).width)
+   if(min.measureText(a).width>368||min.measureText(b).width>368)continue
    const score=width+(chars[i]===' '||chars[i-1]===' '?0:120)
    if(score<best){best=score;rows[1]=a;rows[2]=b}
   }
  }
- for(;n>1;n--){
+ for(;n>16;n--){
   g.font=font(n)
   if(rows.every(s=>g.measureText(s).width<=368))break
  }
  g.font=font(n)
+ if(rows.some(s=>g.measureText(s).width>368)){
+  valid=false;msg('Текст не помещается при размере 16. Сократите строку.')
+  return g.canvas
+ }
+ $('points').textContent=n
  g.textAlign='center'
  rows.forEach((s,i)=>{
   const m=g.measureText(s)
@@ -80,7 +95,13 @@ function label(){
  })
  return mono(g)
 }
-const textLimit=size=>Math.round(4992/size)
+const lengthMm=$('lengthMm')
+const pageRows=()=>Math.min(1000,Math.max(0,Math.round(+lengthMm.value)))*8
+const textLimit=size=>Math.round(4992/size)*Math.max(1,Math.ceil(pageRows()/1024))
+lengthMm.oninput=()=>{
+ if(+lengthMm.value>1000)lengthMm.value=1000
+ if(+lengthMm.value<0)lengthMm.value=''
+}
 const note=$('note')
 const lengthOf=s=>Array.from(s).length
 note.addEventListener('beforeinput',e=>{
@@ -102,23 +123,73 @@ function text(){
  if(!s.trim())valid=false
  const font=(bold[1]?'bold ':'')+n+'px '+$('family').value
  const tmp=canvas(1);tmp.font=font
- const lines=wrap(tmp,s),step=Math.ceil(n*1.22),g=canvas(lines.length*step+16)
+ const lines=wrap(tmp,s),step=Math.ceil(n*1.22),needed=lines.length*step+16
+ const height=pageRows()||Math.min(8000,needed)
+ if(needed>height){
+  valid=false
+  msg('Нужно '+Math.ceil(needed/8)+' мм. Увеличьте длину, уменьшите шрифт или сократите текст.')
+  return canvas(120).canvas
+ }
+ const g=canvas(height)
  g.font=font;g.textAlign=$('align').value;g.textBaseline='middle'
  lines.forEach((s,i)=>g.fillText(s,({center:192,left:8,right:376})[g.textAlign],8+step*(i+.5),368))
  return mono(g)
 }
-function picture(){
- if(!photo){valid=false;return canvas(120).canvas}
- const [w,t]=angle%2?[photo.height,photo.width]:[photo.width,photo.height]
- const h=autoFrame?Math.min(8192,Math.ceil(384*t/w)):+$('crop').value*8
- const g=canvas(h)
- const fit=autoFrame?Math.min:Math.max
- const k=fit(384/w,h/t)*$('zoom').value/100
- const bound=(x,m)=>m<=0?0:Math.min(m,Math.max(-m,x))
- dx=bound(dx,(w*k-384)/2);dy=bound(dy,(t*k-h)/2)
- g.translate(192+dx,h/2+dy);g.rotate(angle*Math.PI/2);g.scale(k,k)
+function photoSize({photo,angle}){
+ return angle%2?[photo.height,photo.width]:[photo.width,photo.height]
+}
+function drawRegion(g,r,item){
+ const {photo,angle}=item
+ const [w,h]=photoSize(item)
+ const scale=Math.min(g.canvas.width/(w*r.w),g.canvas.height/(h*r.h))
+ g.save()
+ g.translate(g.canvas.width/2,g.canvas.height/2)
+ g.scale(scale,scale)
+ g.beginPath();g.rect(-w*r.w/2,-h*r.h/2,w*r.w,h*r.h);g.clip()
+ g.translate(w*(.5-r.x-r.w/2),h*(.5-r.y-r.h/2))
+ g.rotate(angle*Math.PI/2)
  g.drawImage(photo,-photo.width/2,-photo.height/2)
- return mono(g,true,+$('light').value)
+ g.restore()
+}
+function pictures(){
+ if(!album.length||loadingPhotos){valid=false;return [canvas(120).canvas]}
+ return album.flatMap((item,i)=>{
+  const [w,h]=photoSize(item)
+  return item.regions.map((r,j)=>{
+   if(!r.page||r.light!==item.light){
+    const g=canvas(Math.min(8192,Math.ceil(384*h*r.h/(w*r.w))))
+    drawRegion(g,r,item)
+    r.light=item.light
+    r.page=mono(g,true,item.light)
+   }
+   if(valid&&!r.page.hasInk){
+    valid=false
+    if(!busy)msg('Фото '+(i+1)+', участок '+(j+1)+' пуст. Измените рамку или яркость.')
+   }
+   return r.page
+  })
+ })
+}
+function markParts(){
+ const marks=[]
+ let count=0
+ for(const c of $('paper').children){
+  count+=Math.ceil(c.height/1024)
+  for(let row=1024;row<c.height;row+=1024){
+   const line=document.createElement('span')
+   line.style.top=(c.offsetTop+$('paper').offsetTop+c.clientHeight*row/c.height)+'px'
+   marks.push(line)
+  }
+ }
+ $('cuts').replaceChildren(...marks)
+ $('partsInfo').textContent=count>1?'Заданий на копию: '+count+'. '+(marks.length?'Пунктир показывает границы частей. ':'')+'Возможны зазоры.':''
+}
+new ResizeObserver(markParts).observe($('paper'))
+function percent(input,output,value=+$(input).value){
+ const label=String(value).replace('.',',')+'%'
+ if($(output).value===label&&$(input).hasAttribute('aria-valuetext'))return
+ $(output).value=label
+ $(input).setAttribute('aria-valuetext',label)
 }
 function render(){
  valid=true
@@ -127,19 +198,25 @@ function render(){
   msg('');$('job').hidden=true
  }
  $('points').textContent=sizes[mode]
- $('power').textContent=$('density').value
+ updateDensity()
+ percent('light','lightValue',(+$('light').value+100)/2)
  const p=$('paper')
  if(mode===3&&!pages.length)valid=false
- p.replaceChildren(...(mode===3?pages:[ [label,text,picture][mode]() ]))
+ p.replaceChildren(...(mode===3?pages:mode===2?pictures():[[label,text][mode]()]))
  if(valid&&!Array.from(p.children).some(c=>c.hasInk)){
   valid=false
   if(!busy)msg('На ленте нет чёрных точек. Проверьте содержимое.')
  }
- p.style.touchAction=mode===2?'none':'auto'
  const rows=Array.from(p.children).reduce((sum,c)=>sum+c.height,0)
  const length=(rows/8).toLocaleString('ru-RU',{maximumFractionDigits:1})
- $('measure').textContent=mode===0?'50 × 15 мм':
-  !valid?'Нет данных для печати':(mode===3?pages.length+' стр. · ':'')+'384 × '+rows+' точек · ≈ '+length+' мм'
+ $('dimensions').hidden=!valid
+ $('heightDots').textContent=rows
+ $('heightMm').textContent='≈ '+length+' мм'
+ $('dimensions').setAttribute('aria-label','Ширина 384 точки, высота '+rows+' точек, примерно '+length+' мм')
+ const caption=mode===0?'50 × 15 мм':!valid?'Нет данных для печати':mode===3?pages.length+' стр.':''
+ $('measure').textContent=caption
+ $('measure').hidden=!caption
+ markParts()
  if(!busy)hint()
 }
 function select(i){
@@ -155,7 +232,22 @@ function select(i){
  render()
 }
 document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>select(i))
-fields.forEach(f=>f.maxLength=96)
+fields.forEach(f=>{
+ f.maxLength=96
+ let start=0
+ f.addEventListener('beforeinput',()=>{start=f.selectionStart})
+ f.addEventListener('input',e=>{
+  if(!e.inputType?.startsWith('insert'))return
+  const end=f.selectionEnd,tail=f.value.slice(end)
+  const head=Array.from(f.value.slice(0,end))
+  const initial=head.length
+  while(head.length&&!fitsLabel(fields.map(x=>x.value),bold[0])&&head.join('').length>start){
+   head.pop();f.value=head.join('')+tail
+   f.setSelectionRange(f.value.length-tail.length,f.value.length-tail.length)
+  }
+  if(head.length<initial)queueMicrotask(()=>msg('Достигнут предел строки при размере 16.'))
+ })
+})
 $('first').oninput=()=>offset=null
 $('size').oninput=e=>{
  let size=+e.target.value
@@ -175,7 +267,13 @@ $('size').oninput=e=>{
 }
 $('bold').onclick=()=>{bold[mode]=!bold[mode];select(mode)}
 $('editor').oninput=e=>{if(e.target.type!=='file')render()}
-$('density').oninput=render
+function updateDensity(){
+ percent('density','power')
+ // Keep white at 255. Only the printer applies the hardware density to the binary raster.
+ const d=+$('density').value/100
+ document.documentElement.style.setProperty('--ink-preview',d===1?'none':`contrast(${d}) brightness(${1/d})`)
+}
+$('density').oninput=updateDensity
 $('calendar').onclick=()=>{
  $('days').value=offset??0
  $('date').value=date(offset??0).split('.').reverse().join('-')
@@ -190,15 +288,45 @@ $('today').onclick=()=>{
  if(!$('days').checkValidity())return
  offset=+$('days').value;$('dates').close();render()
 }
-const templates=new Map(JSON.parse(localStorage.templates||'[]'))
-function refresh(){
- localStorage.templates=JSON.stringify([...templates])
+function storageWarning(message='Нет доступа к хранилищу. Изменения действуют до перезагрузки. Экспортируйте шаблоны.'){
+ $('storageWarning').hidden=false
+ $('storageWarning').textContent=message
+}
+function getSetting(k){
+ try{return localStorage[k]}catch{storageWarning()}
+}
+function saveSetting(k,v){
+ try{if(v===undefined)delete localStorage[k];else localStorage[k]=v}
+ catch{storageWarning()}
+}
+function checkTemplate(k,a){
+ if(typeof k!=='string'||!k.trim()||k.length>96||!Array.isArray(a)||a.length!==6||
+    !a.slice(0,3).every(s=>typeof s==='string'&&s.length<=96)||
+    !Number.isInteger(a[3])||a[3]<16||a[3]>40||typeof a[4]!=='boolean'||
+    !Number.isInteger(a[5])||Math.abs(a[5])>3650&&a[5]!==-2147483648)throw Error()
+}
+const templates=new Map()
+try{
+ const items=JSON.parse(getSetting('templates')||'[]')
+ if(!Array.isArray(items))throw Error()
+ for(const pair of items){
+  try{
+   if(!Array.isArray(pair)||pair.length!==2)throw Error()
+   checkTemplate(...pair);templates.set(...pair)
+  }catch{storageWarning('Повреждённые шаблоны пропущены.')}
+ }
+}catch{storageWarning('Не удалось прочитать шаблоны. Доступны стандартные настройки.')}
+function refresh(write=true){
+ if(write)saveSetting('templates',JSON.stringify([...templates]))
  $('templates').replaceChildren(new Option('Мои шаблоны',''),...[...templates.keys()].map(k=>new Option(k,k)))
 }
 $('save').onclick=()=>{
  const name=prompt('Название шаблона',$('templates').value)?.trim()
  if(!name||templates.has(name)&&!confirm('Заменить шаблон?'))return
- templates.set(name,[...fields.map(f=>f.value),sizes[0],bold[0],offset??-2147483648])
+ const entry=[...fields.map(f=>f.value),sizes[0],bold[0],offset??-2147483648]
+ try{checkTemplate(name,entry)}catch{return msg('Проверьте шаблон. Название и строки — до 96 символов.')}
+ if(!valid)return msg('Добавьте текст, который помещается на этикетке.')
+ templates.set(name,entry)
  refresh();$('templates').value=name
 }
 $('templates').onchange=e=>{
@@ -222,69 +350,185 @@ $('json').onchange=async e=>{
   if(file.size>1000000)throw Error()
   const data=JSON.parse(await file.text())
   if(!Array.isArray(data)||!data.length)throw Error()
-  for(const [k,a] of data){
-   if(typeof k!=='string'||!k.trim()||!Array.isArray(a)||a.length!==6||
-    !a.slice(0,3).every(s=>typeof s==='string'&&s.length<=96)||
-    !Number.isInteger(a[3])||a[3]<16||a[3]>40||typeof a[4]!=='boolean'||
-    !Number.isInteger(a[5])||Math.abs(a[5])>3650&&a[5]!==-2147483648)throw Error()
+  for(const pair of data){
+   if(!Array.isArray(pair)||pair.length!==2)throw Error()
+   checkTemplate(...pair)
   }
   if(data.some(([k])=>templates.has(k))&&!confirm('Заменить совпадающие шаблоны?'))return
   data.forEach(([k,a])=>templates.set(k,a));refresh();msg('Шаблоны загружены')
  }catch{msg('Не удалось импортировать шаблоны.')}
  finally{e.target.value=''}
 }
-let photoVersion=0,autoFrame=true
-function fitPhoto(){
- const ratio=angle%2?photo.width/photo.height:photo.height/photo.width
- $('crop').max=Math.min(1024,Math.max(128,Math.ceil(48*ratio)))
- $('crop').value=Math.round(48*ratio)
- autoFrame=true
- dx=dy=0
- $('zoom').value=100
- render()
+const paper=$('paper'), source=$('cropSource')
+const whole=()=>({x:0,y:0,w:1,h:1})
+const clamp=(v,max=1)=>Math.max(0,Math.min(max,v))
+let album=[],current,loadingPhotos=false,drag=null
+function sourceImage(item){
+ const [w,h]=photoSize(item)
+ const scale=Math.min(1,1400/Math.max(w,h))
+ const c=document.createElement('canvas')
+ c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale))
+ drawRegion(c.getContext('2d'),whole(),item)
+ return c.toDataURL('image/webp',.94)
 }
-$('crop').oninput=()=>autoFrame=false
-$('photo').onchange=async e=>{
- const version=++photoVersion,file=e.target.files[0]
- photo?.close()
- photo=null
+function choosePhoto(item){
+ current=item
+ drag=null
+ $('cropTools').hidden=!item
+ if(!item){$('gallery').replaceChildren();$('original').removeAttribute('src');render();return}
+ $('gallery').replaceChildren(...album.map((entry,i)=>{
+  const button=document.createElement('button'),img=new Image(),number=document.createElement('b')
+  img.src=entry.thumb;img.alt=entry.name
+  number.textContent=i+1
+  button.append(img,number)
+  button.setAttribute('aria-pressed',entry===item)
+  button.onclick=()=>choosePhoto(entry)
+  return button
+ }))
+ $('appendPhoto').disabled=album.length>=5
+ $('original').src=item.thumb
+ const [w,h]=photoSize(item)
+ source.style.width='min(100%, max(88px, '+(52*w/h)+'vh))'
+ $('light').value=item.light
+ selectRegion(item.active)
+}
+function photoMessage(value){
+ $('photoStatus').hidden=!value
+ $('photoStatus').textContent=value
+}
+async function loadPhotos(input,append){
+ const files=Array.from(input.files)
+ input.value=''
+ if(!files.length||loadingPhotos)return
+ if(files.length+(append?album.length:0)>5){
+  photoMessage('До 5 фотографий за раз. Выберите меньше файлов.')
+  return
+ }
+ loadingPhotos=true
+ $('photo').disabled=true
+ $('cropTools').hidden=true
+ if(!append){
+  for(const item of album)item.photo.close()
+  album=[];current=null
+ }
  render()
- if(!file)return
+ const added=[]
  try{
-  const image=await createImageBitmap(file)
-  if(version!==photoVersion){image.close();return}
-  photo=image
-  angle=0;$('light').value=0
-  fitPhoto()
+  for(const file of files){
+   photoMessage('Открываю фото '+(added.length+1)+' из '+files.length+'…')
+   const item={photo:await createImageBitmap(file),name:file.name,light:0,angle:0,active:0,regions:[whole()]}
+   added.push(item)
+   item.thumb=sourceImage(item)
+  }
+  album.push(...added)
+  current=added[0]
+  photoMessage('')
  }catch{
-  if(version===photoVersion){photo=null;render();if(mode===2)msg('Не удалось открыть фото')}
+  for(const item of added)item.photo.close()
+  photoMessage('Не удалось открыть фото. Проверьте выбранные файлы.')
+ }finally{
+  loadingPhotos=false
+  $('photo').disabled=false
+  choosePhoto(current)
  }
 }
-$('rotate').onclick=()=>{if(photo){angle=(angle+1)%4;fitPhoto()}}
-$('fit').onclick=()=>{if(photo)fitPhoto()}
-const paper=$('paper')
-let drag
-paper.onpointerdown=e=>{
- if(mode!==2)return
- paper.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,dx,dy]
+$('photo').onchange=e=>loadPhotos(e.target,false)
+$('appendPhoto').onclick=()=>$('morePhotos').click()
+$('morePhotos').onchange=e=>loadPhotos(e.target,true)
+$('deletePhoto').onclick=()=>{
+ const index=album.indexOf(current)
+ current.photo.close()
+ album.splice(index,1)
+ photoMessage('')
+ choosePhoto(album[Math.min(index,album.length-1)])
 }
-paper.onlostpointercapture=()=>drag=null
-paper.onpointermove=e=>{
- if(!drag)return
- dx=drag[2]+(e.clientX-drag[0])*384/paper.clientWidth
- dy=drag[3]+(e.clientY-drag[1])*384/paper.clientWidth
+$('light').oninput=()=>{if(current)current.light=+$('light').value}
+function positionFrame(){
+ const {x,y,w,h}=current.regions[current.active]
+ Object.assign($('frame').style,{left:x*100+'%',top:y*100+'%',width:w*100+'%',height:h*100+'%'})
+ const [pw,ph]=photoSize(current)
+ $('cropSize').value=Math.round(w*pw)+' × '+Math.round(h*ph)+' px'
+ const l=x*100+'%',t=y*100+'%',right=(x+w)*100+'%',bottom=(y+h)*100+'%'
+ source.style.setProperty('--mask',`polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,
+  ${l} ${t},${right} ${t},${right} ${bottom},${l} ${bottom},${l} ${t})`)
+}
+function selectRegion(i){
+ current.active=i
+ $('regions').replaceChildren(...current.regions.map((r,j)=>{
+  const button=document.createElement('button')
+  button.textContent=j+1
+  button.setAttribute('aria-pressed',j===i)
+  button.onclick=()=>selectRegion(j)
+  return button
+ }))
+ $('removeRegion').disabled=current.regions.length===1
+ $('addRegion').disabled=current.regions.length>=12
+ positionFrame()
  render()
+}
+$('rotate').onclick=()=>{
+ current.angle=(current.angle+1)%4
+ current.regions=current.regions.map(({x,y,w,h})=>({x:1-y-h,y:x,w:h,h:w}))
+ current.thumb=sourceImage(current);choosePhoto(current)
+}
+$('fit').onclick=()=>{current.regions[current.active]=whole();selectRegion(current.active)}
+$('addRegion').onclick=()=>{
+ current.regions.push({x:.25,y:.25,w:.5,h:.5})
+ selectRegion(current.regions.length-1)
+}
+$('removeRegion').onclick=()=>{
+ current.regions.splice(current.active,1)
+ selectRegion(Math.min(current.active,current.regions.length-1))
+}
+function pointer(e){
+ const b=source.getBoundingClientRect()
+ return [clamp((e.clientX-b.left)/b.width),clamp((e.clientY-b.top)/b.height)]
+}
+source.onpointerdown=e=>{
+ if(!e.isPrimary||e.button!==0)return
+ const r=current.regions[current.active]
+ const edge=e.target.dataset.edge
+ const move=e.target===$('frame')&&(r.w<1||r.h<1)
+ const [x,y]=pointer(e)
+ drag={id:e.pointerId,x,y,r,move,edge}
+ source.setPointerCapture(e.pointerId)
+}
+source.onlostpointercapture=()=>drag=null
+function updateRegion(r){
+ current.regions[current.active]=r
+ positionFrame()
+ render()
+}
+source.onpointermove=e=>{
+ if(!drag||drag.id!==e.pointerId)return
+ const [x,y]=pointer(e),{r,move,edge}=drag
+ if(move)return updateRegion({...r,page:null,x:clamp(r.x+x-drag.x,1-r.w),y:clamp(r.y+y-drag.y,1-r.h)})
+ const ax=edge?r.x+(edge.includes('w')?r.w:0):drag.x
+ const ay=edge?r.y+(edge.includes('n')?r.h:0):drag.y
+ const w=Math.abs(x-ax),h=Math.abs(y-ay)
+ if(w<.025||h<.025)return
+ updateRegion({x:Math.min(ax,x),y:Math.min(ay,y),w,h})
+}
+source.onkeydown=e=>{
+ if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return
+ e.preventDefault()
+ let {x,y,w,h}=current.regions[current.active]
+ const dx=e.key==='ArrowLeft'?-.01:e.key==='ArrowRight' ? .01:0
+ const dy=e.key==='ArrowUp'?-.01:e.key==='ArrowDown' ? .01:0
+ if(e.shiftKey){w=Math.max(.025,clamp(w+dx,1-x));h=Math.max(.025,clamp(h+dy,1-y))}
+ else{x=clamp(x+dx,1-w);y=clamp(y+dy,1-h)}
+ updateRegion({x,y,w,h})
 }
 const cancelFile=document.createElement('button')
 let originals=[]
-function documentPage(img){
+function documentPage(img,trim){
  const src=document.createElement('canvas')
  src.width=img.width;src.height=img.height
  const ctx=src.getContext('2d',{willReadFrequently:true})
  ctx.fillStyle='white';ctx.fillRect(0,0,img.width,img.height)
  ctx.drawImage(img,0,0)
  let x=0,y=0,w=src.width,h=src.height
- if($('trim').checked){
+ if(trim){
   const data=ctx.getImageData(0,0,w,h).data
   let left=w,right=-1,top=h,bottom=-1
   for(let i=0;i<data.length;i+=4){
@@ -307,8 +551,33 @@ function documentPage(img){
  src.width=0
  return mono(g,true)
 }
+// Keep only packed, printer-width variants, not decoded source pages.
+function packPage(img,trim){
+ const c=documentPage(img,trim)
+ const bytes=raster(c)
+ c.width=0
+ return bytes
+}
+function showPages(){
+ for(const c of pages)c.width=0
+ pages=originals.map(pair=>{
+  const bits=pair[Number($('trim').checked)]
+  const g=canvas(bits.length/48)
+  const image=g.createImageData(384,g.canvas.height)
+  image.data.fill(255)
+  let ink=false
+  for(let i=0;i<bits.length*8;i++){
+   if(!(bits[i>>3]&(1<<(i%8))))continue
+   image.data.fill(0,i*4,i*4+3)
+   ink=true
+  }
+  g.putImageData(image,0,0)
+  g.canvas.hasInk=ink
+  return g.canvas
+ })
+}
 $('trim').onchange=()=>{
- pages=originals.map(documentPage)
+ showPages()
  render()
 }
 cancelFile.hidden=true
@@ -317,7 +586,7 @@ $('result').after(cancelFile)
 $('file').onchange=async e=>{
  const file=e.target.files[0]
  if(!file)return
- originals=[];pages=[];e.target.disabled=true;render();$('result').textContent='Подготовка страниц…'
+ originals=[];showPages();e.target.disabled=true;render();$('result').textContent='Подготовка страниц…'
  const controller=new AbortController(),{signal}=controller
  const timeout=setTimeout(()=>controller.abort(new DOMException('Таймаут','TimeoutError')),600000)
  cancelFile.hidden=false
@@ -325,22 +594,23 @@ $('file').onchange=async e=>{
  try{
   const ext=file.name.split('.').pop().toLowerCase()
   if(!['docx','xlsx','pdf'].includes(ext)||file.size>2e7)throw Error()
-  let list
+  const ready=[]
+  const collect=img=>ready.push([packPage(img,false),packPage(img,true)])
   if(hosted){
    const {readPages}=await import('./documents.js')
-   list=await readPages(file,ext,t=>$('result').textContent=t,signal)
+   await readPages(file,ext,t=>$('result').textContent=t,signal,collect)
   }else{
    const r=await fetch('./convert/'+ext,{method:'POST',headers:{'X-MiniPrint':'1'},body:file,signal})
    if(!r.ok)throw Error()
-   list=await r.json()
+   for(const url of await r.json()){
+    signal.throwIfAborted()
+    const img=new Image();img.src=url;await img.decode()
+    collect(img)
+   }
   }
-  const ready=await Promise.all(list.map(async url=>{
-   const img=new Image();img.src=url;await img.decode()
-   return img
-  }))
   signal.throwIfAborted()
-  pages=ready.map(documentPage)
   originals=ready
+  showPages()
   $('result').textContent='Готово страниц — '+pages.length
  }catch(err){
   const reason=signal.reason||err
@@ -363,8 +633,8 @@ $('minus').onclick=()=>$('copies').textContent=copies=Math.max(1,copies-1)
 $('plus').onclick=()=>$('copies').textContent=copies=Math.min(99,copies+1)
 $('settings').onclick=()=>$('prefs').showModal()
 for(const id of ['auto','retry']){
- $(id).checked=localStorage[id]!=='false'
- $(id).onchange=()=>localStorage[id]=$(id).checked
+ $(id).checked=getSetting(id)!=='false'
+ $(id).onchange=()=>saveSetting(id,$(id).checked)
 }
 let installer
 window.onbeforeinstallprompt=e=>{e.preventDefault();installer=e}
@@ -373,7 +643,8 @@ const hosted=location.origin!=='http://127.0.0.1:8765'&&location.origin!=='http:
 if(hosted)$('privacy').textContent='Обработка на вашем устройстве. Для Word и Excel при первом открытии загружается LibreOffice (до 250 МБ). На телефоне лучше использовать PDF.'
 if('serviceWorker' in navigator){
  navigator.serviceWorker.register('./sw.js').then(async registration=>{
-  if(!hosted||crossOriginIsolated||sessionStorage.isolationTried)return
+  if(!hosted||crossOriginIsolated)return
+  try{if(sessionStorage.isolationTried)return}catch{return}
   await navigator.serviceWorker.ready
   if(!navigator.serviceWorker.controller)await new Promise(r=>navigator.serviceWorker.addEventListener('controllerchange',r,{once:true}))
   sessionStorage.isolationTried='1'
@@ -443,7 +714,7 @@ if(!bluetooth){
  $('density').parentElement.hidden=true
  $('copies').parentElement.hidden=true
 }
-refresh();select(0)
+refresh(false);select(0)
 status(bluetooth?'Не подключён':'Без Bluetooth')
 const mobile=matchMedia('screen and (max-width:800px)')
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
@@ -524,7 +795,7 @@ async function connect(device,attempt=0){
    status('Связь потеряна',$('retry').checked?'Попробуем подключиться снова.':'Включите принтер и нажмите «Подключить».','problem')
    retry(device,1)
   })
-  printer=link;localStorage.device=device.id
+  printer=link;saveSetting('device',device.id)
   status('Подключён');msg('')
  }catch(e){
   device?.gatt.disconnect()
@@ -536,12 +807,12 @@ $('connect').onclick=()=>{
  if(busy)return
  if(!printer)return connect()
  const d=printer.device
- printer=null;d.gatt.disconnect();delete localStorage.device
+ printer=null;d.gatt.disconnect();saveSetting('device')
  status('Не подключён')
 }
-if($('auto').checked&&localStorage.device&&navigator.bluetooth?.getDevices){
+if($('auto').checked&&getSetting('device')&&navigator.bluetooth?.getDevices){
  navigator.bluetooth.getDevices().then(list=>{
-  const d=list.find(d=>d.id===localStorage.device)
+  const d=list.find(d=>d.id===getSetting('device'))
   if(d&&!printer)connect(d,1)
  }).catch(()=>msg('Выберите принтер вручную'))
 }

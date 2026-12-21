@@ -65,6 +65,8 @@ section,dialog{min-width:0;background:white;border-radius:22px;padding:26px;bord
 h2{font-size:21px;letter-spacing:-.45px;margin:0 0 20px;min-height:40px}
 small,output{font:600 14px Arial;letter-spacing:0;color:#624583;background:#f2efff;padding:6px 9px;border-radius:8px;margin-left:auto}
 .row,label{margin-top:17px}
+.row.scale{margin-top:8px}
+.scale output,#power{min-width:7ch;text-align:center;font-variant-numeric:tabular-nums}
 label,strong{display:block;font-weight:600;font-size:14px}
 label input:not([type=checkbox]),textarea,#date{width:100%;margin-top:8px}
 input[type=checkbox]{vertical-align:middle;min-height:auto}
@@ -145,3 +147,63 @@ input[type=date]{display:block}
  #paper canvas{break-after:page;margin:0;width:48mm}
  #paper canvas:last-child{break-after:auto}
 }
+
+#sheet{position:relative;display:flow-root}
+#cuts{position:absolute;inset:0;pointer-events:none}
+#cuts span{position:absolute;left:50%;transform:translateX(-50%);width:min(92%,384px);border-top:2px dashed #a04878}
+#partsInfo:not(:empty),#storageWarning{display:block;color:#833359;margin:6px auto}
+#storageWarning[hidden]{display:none}
+@media print{#cuts,#partsInfo,#storageWarning{display:none!important}}
+
+/* Dimension lines belong to the screen preview, never to the raster. */
+@media screen{
+ #stage{padding-inline:10px}
+ #drawing{max-width:418px;margin:0 auto 50px;position:relative}
+ #drawing:has(#dimensions:not([hidden])){width:calc(100% - 72px);left:-36px}
+ #drawing:has(#dimensions[hidden]){margin-bottom:14px}
+ #sheet{margin-top:-7px}
+ #sheet #paper{margin:0 auto}
+ #paper canvas:last-child{margin-bottom:0}
+ #dimensions{position:absolute;inset:0;margin:auto;width:min(92%,384px);pointer-events:none;color:#564a6a;font:700 15px Arial}
+ .axis{position:absolute;display:flex;align-items:center;justify-content:center}
+ .axis:before,.axis:after{content:'';position:absolute;width:9px;height:9px;border:solid currentColor;border-width:1.5px 1.5px 0 0}
+ .across{inset:calc(100% + 15px) 0 auto;height:1.5px;background:currentColor}
+ .across:before{left:2px;transform:rotate(-135deg)}
+ .across:after{right:2px;transform:rotate(45deg)}
+ .across span,.along span{position:absolute;background:#fffaf0;border:1px dashed #b6a4c0;border-radius:7px;white-space:nowrap}
+ .across span{top:5px;padding:2px 16px}
+ .along{inset:0 auto 0 calc(100% + 12px);width:1.5px;background:currentColor}
+ .along:before{top:2px;transform:rotate(-45deg)}
+ .along:after{bottom:2px;transform:rotate(135deg)}
+ .along span{left:6px;min-width:61px;text-align:center;padding:3px 1px}
+ #heightDots{bottom:50%;border-radius:7px 7px 0 0;border-bottom:0}
+ #heightMm{top:50%;font-size:11px;border-radius:0 0 7px 7px;border-top:0}
+ #stage #measure[hidden],#partsInfo:empty{display:none}
+}
+@media print{#dimensions{display:none!important}}
+
+#cropSource{position:relative;margin:18px auto;touch-action:none;user-select:none;cursor:crosshair;outline:1px solid #d6cdd6;background:white}
+#original{display:block;width:100%;pointer-events:none}
+#frame{position:absolute;cursor:move;outline:2px solid white;box-shadow:inset 0 0 0 2px #644995}
+#cropSource:before{content:'';position:absolute;inset:0;background:#241b3c88;clip-path:var(--mask);pointer-events:none}
+#frame:before,#frame:after{content:'';position:absolute;pointer-events:none}
+#frame:before{inset:0 33.333%;border-inline:1px solid #fff9}
+#frame:after{inset:33.333% 0;border-block:1px solid #fff9}
+#frame b{position:absolute;width:32px;height:32px;display:grid;place-items:center}
+#frame b:after{content:'';width:13px;height:13px;border:2px solid white;border-radius:50%;background:#7452ac;box-shadow:0 1px 5px #31284188}
+[data-edge=nw]{left:-16px;top:-16px;cursor:nwse-resize}
+[data-edge=ne]{right:-16px;top:-16px;cursor:nesw-resize}
+[data-edge=sw]{left:-16px;bottom:-16px;cursor:nesw-resize}
+[data-edge=se]{right:-16px;bottom:-16px;cursor:nwse-resize}
+#regions{flex-wrap:wrap;margin-top:8px;gap:6px}
+#regions button{min-width:40px}
+#regions [aria-pressed=true],#addRegion{background:#cceddf;border-color:#76b59e}
+#cropTools .row:not(#regions) button{flex:1;padding-inline:5px}
+#cropTools button:disabled{opacity:.5;cursor:default}
+
+#gallery{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:14px}
+#gallery button{padding:2px;position:relative;min-width:0;overflow:hidden}
+#gallery img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px}
+#gallery b{position:absolute;bottom:2px;left:2px;background:#423b54;color:white;border-radius:6px;padding:2px 6px;font-size:12px}
+#gallery [aria-pressed=true]{outline:3px solid #7955b5}
+@media screen{#paper canvas,#full img{filter:var(--ink-preview,none)}}

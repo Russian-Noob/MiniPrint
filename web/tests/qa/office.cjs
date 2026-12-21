@@ -19,4 +19,13 @@ require('./common.cjs')('office',async({p,log,mode,raster,sim,print})=>{
   log(pages.length===count&&pages.every(c=>c.ink)&&new Set(pages.map(c=>c.hash)).size===count&&
       (await print()).length===count,name,[await p.innerText('#result'),pages.map(c=>c.ink)])
  }
+ if(new URL(p.url()).port!=='8765'){
+  await p.context().setOffline(true)
+  await p.reload()
+  await mode(4)
+  await p.setInputFiles('#file','word.docx')
+  await done()
+  const pages=await raster()
+  log(pages.length===2&&pages.every(c=>c.ink),'offline Word after reload',await p.innerText('#result'))
+ }
 })
