@@ -1,5 +1,5 @@
 require('./common.cjs')('decor',async({p,log,mode,sim,print,raster,set})=>{
- await mode(5);await sim()
+ await mode(4);await sim()
  const rows=p.locator('.moduleRow')
  const row=i=>rows.nth(i)
  const select=(i,type)=>row(i).locator('select').first().selectOption(type)

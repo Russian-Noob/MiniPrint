@@ -6,7 +6,7 @@ const {chromium}=require('playwright')
   const p=await b.newPage()
   await p.addInitScript(()=>Object.defineProperty(navigator,'bluetooth',{value:{requestDevice:async()=>({id:'mock'})}}))
   await p.goto(process.argv[2]||'http://127.0.0.1:8765/')
-  await p.waitForFunction(()=>location.port==='8765'||crossOriginIsolated)
+  await p.waitForFunction(()=>navigator.serviceWorker.controller)
   await p.click('nav button:nth-child(2)')
   await p.locator('#size').press('End')
   for(const width of [1280,360]){

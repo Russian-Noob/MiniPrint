@@ -126,7 +126,7 @@ function formatControls(r,index,render,outer){
  return {bar,update}
 }
 
-export function modules({canvas,mono,date,render,select,getSetting,saveSetting,msg}){
+export function modules({canvas,mono,date,render,getSetting,saveSetting,msg}){
  let rows=[empty()]
  const outer={frame:'none',thickness:2}
  const formats=new WeakMap()
@@ -381,7 +381,7 @@ export function modules({canvas,mono,date,render,select,getSetting,saveSetting,m
   if(!t)return
   outer.frame=t.frame;outer.thickness=t.thickness;outerPicker()
   rows=t.rows.map(r=>({...r}))
-  redraw();select(4)
+  redraw();render()
  }
  $('modDelete').onclick=()=>{
   if($('modSaved').value&&confirm('Удалить шаблон?')){saved.delete($('modSaved').value);persist()}

@@ -1,10 +1,9 @@
 require('./common.cjs')('layout',async({p,mode,log})=>{
  const issues={}
- for(let i=1;i<=5;i++){
+ for(let i=1;i<=4;i++){
  await mode(i);if(i===1)await p.click('#labelFormat')
  if(i===3){await p.setInputFiles('#photo',['sample.png','portrait.png']);await p.waitForSelector('#cropTools')}
- if(i===4){await p.setInputFiles('#file','one.pdf');await p.waitForSelector('#paper canvas')}
- if(i===5){await p.selectOption('.moduleRow select:first-of-type >> nth=0','icon');await p.click('#moduleFrame summary')}
+ if(i===4){await p.selectOption('.moduleRow select:first-of-type >> nth=0','icon');await p.click('#moduleFrame summary')}
  for(const width of [320,345,360,390,480,600,601,768,800,801,820,900,1024,1280]){
  await p.setViewportSize({width,height:800})
  await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
@@ -29,5 +28,5 @@ require('./common.cjs')('layout',async({p,mode,log})=>{
  for(const k of result)(issues[i+' '+k]??=new Set()).add(width)
  }
  }
- log(!Object.keys(issues).length,'5 editors at 14 widths',Object.entries(issues).map(([k,v])=>[k,...v]))
+ log(!Object.keys(issues).length,'4 editors at 14 widths',Object.entries(issues).map(([k,v])=>[k,...v]))
 })

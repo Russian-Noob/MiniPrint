@@ -19,17 +19,6 @@ require('./common.cjs')('more',async({p,log,mode,sim,print,raster,set})=>{
  await p.setInputFiles('#photo','sample.png')
  await p.waitForFunction(()=>document.querySelector('canvas').height===256)
  log((await raster())[0].hash===orig[0].hash,'reload valid photo')
- await mode(4)
- const buf=require('fs').readFileSync('one.pdf')
- for(const [name,size,valid] of [['Мой файл.PDF',buf.length,true],['empty.pdf',0,false],['file.doc',buf.length,false],['file.xls',buf.length,false],['file.pdf',buf.length,true]]){
-  await p.setInputFiles('#file',{name,mimeType:'application/pdf',buffer:buf.subarray(0,size)})
-  await p.waitForFunction(()=>!document.querySelector('#file').disabled)
-  log((await raster()).length===Number(valid),name)
- }
- await p.setInputFiles('#file','multi.pdf')
- await p.waitForFunction(()=>!document.querySelector('#file').disabled)
- await p.click('#plus')
- log((await print()).length===6,'3 pages x 2')
  await p.emulateMedia({media:'print'})
  log(await p.isHidden('#editor')&&await p.isVisible('canvas:first-child'),'system print layout')
 })

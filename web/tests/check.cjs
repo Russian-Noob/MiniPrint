@@ -25,12 +25,6 @@ const assert=require('node:assert/strict')
    await p.click('#rotate')
   }
  }
- for(const ext of ['docx','xlsx']){
-  await p.setInputFiles('#file','build/check.'+ext)
-  await p.waitForFunction(()=>!document.querySelector('#file').disabled,null,{timeout:100000})
-  assert.equal(await p.locator('canvas').count(),2,await p.innerText('#result'))
-  console.log(ext,'2 pages')
- }
  await p.context().setOffline(true);await p.reload();await p.waitForSelector('canvas')
  assert.deepEqual(errors,[])
  console.log('PASS')

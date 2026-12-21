@@ -12,7 +12,7 @@ module.exports=async(name,fn)=>{
  p.on('dialog',d=>d.accept(d.type()==='prompt'?'1':undefined))
  await p.addInitScript(()=>Object.defineProperty(navigator,'bluetooth',{value:{requestDevice:async()=>({id:'sim'})}}))
  await p.goto(process.argv[2]||'https://russian-noob.github.io/MiniPrint/')
- await p.waitForFunction(()=>location.port==='8765'||crossOriginIsolated,null,{timeout:120000})
+ await p.waitForFunction(()=>navigator.serviceWorker.controller,null,{timeout:120000})
  await p.waitForSelector('canvas')
  const mode=i=>p.click('nav button:nth-child('+i+')')
  const raster=()=>p.locator('#paper canvas').evaluateAll(cs=>cs.map(c=>{

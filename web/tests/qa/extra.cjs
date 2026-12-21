@@ -34,7 +34,4 @@ require('./common.cjs')('extra',async({p,log,mode,sim,print,raster,set})=>{
  await mode(3);await p.setInputFiles('#photo','sample.png')
  await p.waitForFunction(()=>document.querySelector('canvas').height===256)
  log((await raster())[0].ink>0,'offline photo')
- await mode(4);await p.setInputFiles('#file','one.pdf')
- await p.waitForFunction(()=>!document.querySelector('#file').disabled)
- log((await raster()).length===1,'offline PDF cold cache',await p.innerText('#result'))
 })

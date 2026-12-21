@@ -4,7 +4,7 @@ import {Printer,raster} from './printer.js'
 const $=id=>document.getElementById(id)
 document.querySelectorAll('i').forEach(i=>i.outerHTML='<svg><use href="icons.svg#'+i.textContent+'"/></svg>')
 const msg=t=>$('message').textContent=t
-let mode=0, offset=0, sizes=[40,36], bold=[false,false], pages=[], valid=false, copies=1, busy=false
+let mode=0, offset=0, sizes=[40,36], bold=[false,false], valid=false, copies=1, busy=false
 const fields=['first','second','third'].map($)
 function date(n){
  const d=new Date()
@@ -229,16 +229,12 @@ function render(){
  percent('contrast','contrastValue')
  percent('light','lightValue',(+$('light').value+100)/2)
  const p=$('paper')
- if(mode===3&&!pages.length){
-  valid=false
-  if(!busy&&!$('file').disabled&&$('result').textContent)msg($('result').textContent)
- }
  if(!busy&&mode===2&&!loadingPhotos&&!$('photoStatus').hidden)msg($('photoStatus').textContent)
- if(mode===4){
+ if(mode===3){
   const {page,error}=drawModules()
   if(error){valid=false;if(!busy)msg(error)}
   p.replaceChildren(page)
- }else p.replaceChildren(...(mode===3?pages:mode===2?pictures():[[label,text][mode]()]))
+ }else p.replaceChildren(...(mode===2?pictures():[[label,text][mode]()]))
  if(valid&&!Array.from(p.children).some(c=>c.hasInk)){
   valid=false
   if(!busy)msg('На ленте нет чёрных точек. Проверьте содержимое.')
@@ -249,7 +245,7 @@ function render(){
  $('heightDots').textContent=rows
  $('heightMm').textContent='≈ '+length+' мм'
  $('dimensions').setAttribute('aria-label','Ширина 384 точки, высота '+rows+' точек, примерно '+length+' мм')
- const caption=mode===0?$('labelFormat').textContent:!valid?'Нет данных для печати':mode===3?pages.length+' стр.':''
+ const caption=mode===0?$('labelFormat').textContent:!valid?'Нет данных для печати':''
  $('measure').textContent=caption
  $('measure').hidden=!caption
  markParts()
@@ -707,110 +703,6 @@ source.onkeydown=e=>{
  else{x=clamp(x+dx,1-w);y=clamp(y+dy,1-h)}
  updateRegion({x,y,w,h})
 }
-const cancelFile=document.createElement('button')
-let originals=[]
-function documentPage(img,trim){
- const src=document.createElement('canvas')
- src.width=img.width;src.height=img.height
- const ctx=src.getContext('2d',{willReadFrequently:true})
- ctx.fillStyle='white';ctx.fillRect(0,0,img.width,img.height)
- ctx.drawImage(img,0,0)
- let x=0,y=0,w=src.width,h=src.height
- if(trim){
-  const data=ctx.getImageData(0,0,w,h).data
-  let left=w,right=-1,top=h,bottom=-1
-  for(let i=0;i<data.length;i+=4){
-   if(data[i]>=250&&data[i+1]>=250&&data[i+2]>=250)continue
-   const col=(i/4)%w,row=Math.floor(i/4/w)
-   left=Math.min(left,col);right=Math.max(right,col)
-   top=Math.min(top,row);bottom=row
-  }
-  if(right>=0){
-   x=Math.max(0,left-6);y=Math.max(0,top-6)
-   w=Math.min(src.width,right+7)-x;h=Math.min(src.height,bottom+7)-y
-  }
- }
- // Removing side margins alone must not turn a short page into many jobs.
- const rowLimit=Math.max(1024,Math.ceil(384*src.height/src.width))
- const scale=Math.min(384/w,rowLimit/h)
- const g=canvas(Math.ceil(h*scale))
- g.imageSmoothingQuality='high'
- g.drawImage(src,x,y,w,h,(384-w*scale)/2,0,w*scale,h*scale)
- src.width=0
- return mono(g,true)
-}
-// Keep only packed, printer-width variants, not decoded source pages.
-function packPage(img,trim){
- const c=documentPage(img,trim)
- const bytes=raster(c)
- c.width=0
- return bytes
-}
-function showPages(){
- for(const c of pages)c.width=0
- pages=originals.map(pair=>{
-  const bits=pair[Number($('trim').checked)]
-  const g=canvas(bits.length/48)
-  const image=g.createImageData(384,g.canvas.height)
-  image.data.fill(255)
-  let ink=false
-  for(let i=0;i<bits.length*8;i++){
-   if(!(bits[i>>3]&(1<<(i%8))))continue
-   image.data.fill(0,i*4,i*4+3)
-   ink=true
-  }
-  g.putImageData(image,0,0)
-  g.canvas.hasInk=ink
-  return g.canvas
- })
-}
-$('trim').onchange=()=>{
- showPages()
- render()
-}
-cancelFile.hidden=true
-cancelFile.textContent='Отменить загрузку'
-$('result').after(cancelFile)
-$('file').onchange=async e=>{
- const file=e.target.files[0]
- if(!file)return
- originals=[];showPages();e.target.disabled=true;render();$('result').textContent='Подготовка страниц…'
- const controller=new AbortController(),{signal}=controller
- const timeout=setTimeout(()=>controller.abort(new DOMException('Таймаут','TimeoutError')),600000)
- cancelFile.hidden=false
- cancelFile.onclick=()=>controller.abort()
- try{
-  const ext=file.name.split('.').pop().toLowerCase()
-  if(!['docx','xlsx','pdf'].includes(ext)||file.size>2e7)throw Error()
-  const ready=[]
-  const collect=img=>ready.push([packPage(img,false),packPage(img,true)])
-  if(hosted){
-   const {readPages}=await import('./documents.js')
-   await readPages(file,ext,t=>$('result').textContent=t,signal,collect)
-  }else{
-   const r=await fetch('./convert/'+ext,{method:'POST',headers:{'X-MiniPrint':'1'},body:file,signal})
-   if(!r.ok)throw Error()
-   for(const url of await r.json()){
-    signal.throwIfAborted()
-    const img=new Image();img.src=url;await img.decode()
-    collect(img)
-   }
-  }
-  signal.throwIfAborted()
-  originals=ready
-  showPages()
-  $('result').textContent='Готово страниц — '+pages.length
- }catch(err){
-  const reason=signal.reason||err
-  $('result').textContent=reason.name==='AbortError'?'Загрузка отменена':
-   reason.name==='TimeoutError'?'Обработка заняла слишком много времени. Попробуйте PDF.':
-   !navigator.onLine?'Модуль недоступен без сети. Откройте сайт онлайн и дождитесь загрузки.':
-   hosted?'Не удалось открыть документ. Проверьте размер и формат. Для Word и Excel попробуйте сохранить файл в PDF и открыть его здесь.':'Ошибка обработки. Проверьте формат, размер файла и доступность конвертера на ПК.'
- }finally{
-  clearTimeout(timeout);cancelFile.hidden=true;cancelFile.onclick=null
-  e.target.disabled=false;e.target.value='';render()
- }
-}
 $('expand').onclick=()=>{
  $('full').querySelector('div').replaceChildren(...Array.from(paper.children,c=>{
   const img=new Image();img.src=c.toDataURL();return img
@@ -827,18 +719,7 @@ for(const id of ['auto','retry']){
 let installer
 window.onbeforeinstallprompt=e=>{e.preventDefault();installer=e}
 $('install').onclick=()=>installer?installer.prompt():alert('В Chrome откройте меню ⋮ и выберите «Добавить на главный экран».')
-const hosted=location.origin!=='http://127.0.0.1:8765'&&location.origin!=='http://localhost:8765'
-if(hosted)$('privacy').textContent='Обработка на вашем устройстве. Для Word и Excel при первом открытии загружается LibreOffice (до 250 МБ). Браузер сохранит библиотеку для повторного открытия, если хватит места. Для экономии трафика используйте PDF.'
-if('serviceWorker' in navigator){
- navigator.serviceWorker.register('./sw.js').then(async registration=>{
-  if(!hosted||crossOriginIsolated)return
-  try{if(sessionStorage.isolationTried)return}catch{return}
-  await navigator.serviceWorker.ready
-  if(!navigator.serviceWorker.controller)await new Promise(r=>navigator.serviceWorker.addEventListener('controllerchange',r,{once:true}))
-  sessionStorage.isolationTried='1'
-  location.reload()
- })
-}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js')
 $('system').onclick=()=>{render();if(valid)window.print();else msg('Добавьте содержимое для печати.')}
 $('png').onclick=()=>{
  render()
@@ -874,13 +755,11 @@ function controls(){
 }
 function hint(){
  const low=batteryLevel!==null&&batteryLevel<=20
- const loading=mode===3&&$('file').disabled
  $('hint').textContent=feedback||(!bluetooth?'Доступны сохранение PNG и печать через ОС.':
   !printer?'Включите принтер и выберите MXW01 в списке Bluetooth.':
-  loading?'Готовим документ. Дождитесь появления страниц.':
   low?'Низкий заряд. Подключите принтер к питанию.':
   valid?'Готов к печати. Проверьте макет и нажмите «Печать».':
-  ['Заполните этикетку.','Введите текст.','Выберите фотографию.','Выберите PDF, Word или Excel.','Заполните строки.'][mode])
+  ['Заполните этикетку.','Введите текст.','Выберите фотографию.','Заполните строки.'][mode])
 }
 function status(title,detail='',type=''){
  $('state').textContent=title
@@ -904,7 +783,7 @@ if(!bluetooth){
  $('density').parentElement.hidden=true
  $('copies').parentElement.hidden=true
 }
-const drawModules=modules({canvas,mono,date,render,select,getSetting,saveSetting,msg})
+const drawModules=modules({canvas,mono,date,render,getSetting,saveSetting,msg})
 refresh(false);select(0)
 status(bluetooth?'Не подключён':'Без Bluetooth')
 const mobile=matchMedia('screen and (max-width:800px)')

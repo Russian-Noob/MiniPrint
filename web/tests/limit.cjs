@@ -5,7 +5,7 @@ const {chromium}=require('playwright')
  try{
   const page=await browser.newPage({permissions:['clipboard-read','clipboard-write']})
   await page.goto(process.argv[2]||'http://127.0.0.1:8765/')
-  await page.waitForFunction(()=>location.port==='8765'||crossOriginIsolated)
+  await page.waitForFunction(()=>navigator.serviceWorker.controller)
   await page.click('nav button:nth-child(2)')
   const note=page.locator('#note'), size=page.locator('#size')
   await size.press('End')

@@ -6,7 +6,7 @@ const assert=require('node:assert/strict')
   const p=await browser.newPage({viewport:{width:390,height:820},hasTouch:true})
   await p.addInitScript(()=>Object.defineProperty(navigator,'bluetooth',{value:{}}))
   await p.goto(process.argv[2]||'http://127.0.0.1:8788/')
-  await p.waitForFunction(()=>crossOriginIsolated&&document.querySelector('#printSlot.floating'),null,{timeout:90000})
+  await p.waitForFunction(()=>navigator.serviceWorker.controller&&document.querySelector('#printSlot.floating'),null,{timeout:90000})
   const atBottom=async floating=>{
    await p.waitForFunction(f=>document.querySelector('#printSlot').classList.contains('floating')===f,floating,{timeout:4000})
    await p.evaluate(()=>Promise.all(document.querySelector('#printBar').getAnimations().map(a=>a.finished)))

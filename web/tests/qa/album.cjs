@@ -93,8 +93,4 @@ require('./common.cjs')('album',async({p,mode,log,raster,sim,print,set})=>{
  log((await raster()).length===4&&await p.isVisible('#photoStatus'),'invalid append')
  await load('#morePhotos','sample.png')
  log((await raster()).length===5&&await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'append and layout')
- await mode(4)
- await p.setInputFiles('#file','one.pdf')
- await p.waitForFunction(()=>!document.querySelector('#file').disabled)
- await density('document')
 })

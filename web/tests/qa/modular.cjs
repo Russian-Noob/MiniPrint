@@ -1,5 +1,5 @@
 require('./common.cjs')('modular',async({p,log,mode,sim,print,raster,set})=>{
- await mode(5);await sim()
+ await mode(4);await sim()
  const rows=p.locator('.moduleRow')
  const row=i=>rows.nth(i)
  const type=(i,t)=>row(i).locator('select').first().selectOption(t)
@@ -114,7 +114,7 @@ require('./common.cjs')('modular',async({p,log,mode,sim,print,raster,set})=>{
  await p.waitForFunction(y=>scrollY>y+100,before,{timeout:3000})
  await p.keyboard.press('Escape');await p.mouse.up()
  log(!(await p.locator('.dragBadge').count())&&await row(0).locator('select').first().inputValue()==='text','autoscroll and cancel')
- await p.context().setOffline(true);await p.reload();await mode(5)
+ await p.context().setOffline(true);await p.reload();await mode(4)
  await p.setInputFiles('#modJson',{name:'old.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(
   [['old',{size:27,bold:true,rows:[{type:'text',text:'Old',photo:'',qr:'',days:0,fixed:''}]}]]))})
  await p.selectOption('#modSaved','old')

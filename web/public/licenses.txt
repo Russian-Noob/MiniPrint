@@ -1,13 +1,4 @@
 MiniPrint uses Lucide icons (LICENSE-lucide.txt).
-PDF.js 5.6.205 — Apache-2.0 (vendor/LICENSE) https://github.com/mozilla/pdf.js
-LibreOffice and @matbee/libreoffice-converter 2.7.2 — MPL 2.0
-License https://www.mozilla.org/MPL/2.0/
-Source https://github.com/matbeedotcom/libreoffice-document-converter
-LibreOffice source https://www.libreoffice.org/download/download-libreoffice/
-MiniPrint modifies the worker setup, pool size and mailbox path at build time.
-Modified sources: vendor/browser.worker.global.js and vendor/soffice.js
-Build changes: https://github.com/Russian-Noob/MiniPrint/blob/main/web/build_site.py
-Third-party notices https://www.libreoffice.org/about-us/licenses/
 
 qrcode-generator 2.0.4 (https://www.npmjs.com/package/qrcode-generator)
 Copyright (c) 2009 Kazuhiko Arase
