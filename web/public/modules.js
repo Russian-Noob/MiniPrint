@@ -1,3 +1,4 @@
+import {sortable} from './sortable.js'
 import qrcode from './qrcode.js'
 import {raster} from './printer.js'
 
@@ -128,102 +129,11 @@ export function modules({canvas,mono,date,render,select,getSetting,saveSetting,m
   refresh()
  }
  const list=$('moduleRows')
- let drag=null
- const reduced=matchMedia('(prefers-reduced-motion: reduce)')
- const motion={duration:230,easing:'cubic-bezier(.2,.8,.25,1)'}
- function positions(){
-  return Array.from(list.children,box=>box.getBoundingClientRect().top)
- }
- function settle(before){
-  if(reduced.matches)return
-  const after=positions()
-  Array.from(list.children).forEach((box,i)=>{
-   const dy=before[i]-after[i]
-   if(Math.abs(dy)>.5)box.animate([{transform:'translateY('+dy+'px)'},{transform:'none'}],motion)
-  })
- }
- function move(from,to,before=positions()){
-  if(from!==to){
-   before.splice(to,0,...before.splice(from,1))
+ const {move,stopDrag}=sortable(list,'Строка',(from,to)=>{
    rows.splice(to,0,...rows.splice(from,1))
    redraw();render()
    list.children[to].querySelector('select').focus({preventScroll:true})
-  }
-  settle(before)
- }
- // Hit-test the original slots so moving a neighbour cannot change the drop target.
- function destination(y){
-  const local=y-list.getBoundingClientRect().top
-  const i=drag.ends.findIndex(end=>local<end)
-  return i<0?rows.length-1:i
- }
- function track(){
-  const d=drag
-  const top=document.querySelector('header').getBoundingClientRect().bottom
-  const bottom=$('printSlot').classList.contains('floating')?$('printBar').getBoundingClientRect().top:innerHeight
-  const speed=d.y<top+40?d.y-top-40:Math.max(0,d.y-bottom+40)
-  if(speed)window.scrollBy(0,Math.max(-18,Math.min(18,speed/3)))
-  const to=destination(d.y)
-  const offset=d.y-d.start+window.scrollY-d.scroll
-  d.box.style.transform='translateY('+offset+'px)'
-  d.badge.style.top=Math.max(top,Math.min(bottom-40,d.y-18))+'px'
-  if(to!==d.to){
-   d.to=to
-   d.badge.textContent='Строка '+(d.from+1)+' → '+(to+1)
-   Array.from(list.children).forEach((box,i)=>{
-    if(i===d.from)return
-    const down=i>=to&&i<d.from,up=i<=to&&i>d.from
-    box.style.transform=down||up?'translateY('+(down?d.space:-d.space)+'px)':''
-   })
-  }
-  d.frame=requestAnimationFrame(track)
- }
- function stopDrag(restore=true){
-  if(!drag)return
-  const d=drag
-  const before=restore&&d.badge?positions():null
-  drag=null
-  cancelAnimationFrame(d.frame)
-  d.badge?.remove()
-  list.classList.remove('reordering')
-  d.box.classList.remove('dragging')
-  for(const box of list.children)box.style.transform=''
-  if(before)settle(before)
-  if(list.hasPointerCapture(d.id))list.releasePointerCapture(d.id)
- }
- list.onpointerdown=e=>{
-  const handle=e.target.closest('.rowGrip')
-  if(!handle||rows.length<2||!e.isPrimary||e.button!==0||drag)return
-  const box=handle.closest('.moduleRow')
-  for(const child of list.children)for(const animation of child.getAnimations())animation.cancel()
-  const gap=parseFloat(getComputedStyle(list).rowGap)
-  const origin=list.getBoundingClientRect().top
-  const ends=Array.from(list.children,b=>b.getBoundingClientRect().bottom-origin+gap/2)
-  drag={ends,space:box.getBoundingClientRect().height+gap,scroll:window.scrollY,id:e.pointerId,from:Array.from(list.children).indexOf(box),start:e.clientY,box}
-  list.setPointerCapture(e.pointerId)
- }
- list.onpointermove=e=>{
-  if(!drag||drag.id!==e.pointerId)return
-  drag.y=e.clientY
-  if(drag.badge||Math.abs(drag.start-drag.y)<5)return
-  list.classList.add('reordering')
-  drag.box.classList.add('dragging')
-  drag.badge=document.createElement('div')
-  drag.badge.className='dragBadge'
-  drag.badge.style.left=(list.getBoundingClientRect().right-142)+'px'
-  document.body.append(drag.badge)
-  track()
- }
- list.onpointerup=e=>{
-  if(!drag||drag.id!==e.pointerId)return
-  const from=drag.from,to=drag.badge?destination(e.clientY):from
-  const before=positions()
-  stopDrag(false)
-  move(from,to,before)
- }
- list.onpointercancel=list.onlostpointercapture=e=>{if(drag?.id===e.pointerId)stopDrag()}
- window.addEventListener('blur',stopDrag)
- window.addEventListener('keydown',e=>{if(e.key==='Escape')stopDrag()})
+ })
  function redraw(){
   stopDrag()
   $('reorderRows').hidden=rows.length<2
@@ -231,7 +141,7 @@ export function modules({canvas,mono,date,render,select,getSetting,saveSetting,m
   $('addModule').disabled=rows.length===32
   $('moduleRows').replaceChildren(...rows.map((r,i)=>{
    const box=document.createElement('div')
-   box.className='moduleRow'
+   box.className='moduleRow';box.dataset.sortRow=''
    box.innerHTML=`<div class="row"><span class="rowGrip" title="Перетащите строку">${i+1}</span><select aria-label="Тип строки ${i+1}"></select>
     <button aria-label="Выше" title="Выше">↑</button><button aria-label="Ниже" title="Ниже">↓</button>
     <button aria-label="Удалить строку ${i+1}" title="Удалить">×</button></div><div class="value"></div>`

@@ -1,3 +1,4 @@
+import {sortable} from './sortable.js'
 import {modules} from './modules.js'
 import {Printer,raster} from './printer.js'
 const $=id=>document.getElementById(id)
@@ -17,10 +18,14 @@ function canvas(h){
  g.fillStyle='white';g.fillRect(0,0,384,h);g.fillStyle='black'
  return g
 }
-function mono(g,dither=false,brightness=0){
+function mono(g,dither=false,brightness=0,contrast=1,negative=false){
  const a=g.getImageData(0,0,384,g.canvas.height), b=a.data
  const v=new Float32Array(b.length/4)
- for(let i=0;i<v.length;i++)v[i]=.299*b[i*4]+.587*b[i*4+1]+.114*b[i*4+2]+brightness
+ for(let i=0;i<v.length;i++){
+  const gray=.299*b[i*4]+.587*b[i*4+1]+.114*b[i*4+2]
+  const adjusted=(gray-127.5)*contrast+127.5+brightness
+  v[i]=negative?255-adjusted:adjusted
+ }
  let ink=false
  for(let i=0;i<v.length;i++){
   const p=v[i]<128?0:255
@@ -139,13 +144,15 @@ function text(){
 function photoSize({photo,angle}){
  return angle%2?[photo.height,photo.width]:[photo.width,photo.height]
 }
-function drawRegion(g,r,item){
+function drawRegion(g,r,item,turn=0,mirror=false){
  const {photo,angle}=item
  const [w,h]=photoSize(item)
- const scale=Math.min(g.canvas.width/(w*r.w),g.canvas.height/(h*r.h))
+ const scale=turn%2?Math.min(g.canvas.height/(w*r.w),g.canvas.width/(h*r.h)):
+  Math.min(g.canvas.width/(w*r.w),g.canvas.height/(h*r.h))
  g.save()
  g.translate(g.canvas.width/2,g.canvas.height/2)
- g.scale(scale,scale)
+ g.scale(mirror?-scale:scale,scale)
+ g.rotate(turn*Math.PI/2)
  g.beginPath();g.rect(-w*r.w/2,-h*r.h/2,w*r.w,h*r.h);g.clip()
  g.translate(w*(.5-r.x-r.w/2),h*(.5-r.y-r.h/2))
  g.rotate(angle*Math.PI/2)
@@ -154,22 +161,33 @@ function drawRegion(g,r,item){
 }
 function pictures(){
  if(!album.length||loadingPhotos){valid=false;return [canvas(120).canvas]}
- return album.flatMap((item,i)=>{
+ const entries=album.flatMap((item,i)=>item.regions.map((r,j)=>({item,r,i,j})))
+ if(customOrder){
+  customOrder=customOrder.filter(r=>entries.some(e=>e.r===r))
+  for(const {r} of entries)if(!customOrder.includes(r))customOrder.push(r)
+  entries.sort((a,b)=>customOrder.indexOf(a.r)-customOrder.indexOf(b.r))
+ }
+ const pages=entries.map(({item,r,i,j})=>{
   const [w,h]=photoSize(item)
-  return item.regions.map((r,j)=>{
-   if(!r.page||r.light!==item.light){
-    const g=canvas(Math.min(8192,Math.ceil(384*h*r.h/(w*r.w))))
-    drawRegion(g,r,item)
-    r.light=item.light
-    r.page=mono(g,true,item.light)
-   }
-   if(valid&&!r.page.hasInk){
-    valid=false
-    if(!busy)msg('Фото '+(i+1)+', участок '+(j+1)+' пуст. Измените рамку или яркость.')
-   }
-   return r.page
-  })
+  const local=r.effects||neutral
+  const key=[r.x,r.y,r.w,r.h,item.angle,item.light,item.contrast,item.mirror,item.negative,
+   local.angle,local.light,local.contrast,local.mirror,local.negative].join(',')
+  if(!r.page||r.key!==key){
+   const ratio=h*r.h/(w*r.w)
+   const g=canvas(Math.min(8192,Math.ceil(384*(local.angle%2?1/ratio:ratio))))
+   drawRegion(g,r,item,local.angle,item.mirror!==local.mirror)
+   r.page=mono(g,true,item.light+local.light,item.contrast*local.contrast/10000,item.negative!==local.negative)
+   r.key=key
+   r.preview=r.page.toDataURL()
+  }
+  if(valid&&!r.page.hasInk){
+   valid=false
+   if(!busy)msg('Фото '+(i+1)+', участок '+(j+1)+' пуст. Измените рамку или яркость.')
+  }
+  return r.page
  })
+ showQueue(entries)
+ return pages
 }
 function boundaries(c){
  return c.cuts??Array.from({length:Math.ceil(c.height/1024)-1},(_,i)=>(i+1)*1024)
@@ -203,6 +221,7 @@ function render(){
  }
  $('points').textContent=sizes[mode]
  updateDensity()
+ percent('contrast','contrastValue')
  percent('light','lightValue',(+$('light').value+100)/2)
  const p=$('paper')
  if(mode===3&&!pages.length){
@@ -375,6 +394,76 @@ const paper=$('paper'), source=$('cropSource')
 const whole=()=>({x:0,y:0,w:1,h:1})
 const clamp=(v,max=1)=>Math.max(0,Math.min(max,v))
 let album=[],current,loadingPhotos=false,drag=null
+const neutral={angle:0,light:0,contrast:100,mirror:false,negative:false}
+let customOrder=null,partMode=false
+const queue=$('queue')
+const queueSort=sortable(queue,'Участок',(from,to)=>{
+ const order=Array.from(queue.children,b=>b.region)
+ order.splice(to,0,...order.splice(from,1))
+ customOrder=order
+ render()
+ queue.children[to].querySelector('button').focus({preventScroll:true})
+})
+function showQueue(entries){
+ const active=current.regions[current.active]
+ $('queueBox').hidden=entries.length<2
+ $('groupPhotos').hidden=!customOrder
+ $('reorderTip').textContent=customOrder?'Перестановка фото вернёт группировку по снимкам.':'Перетащите миниатюру, чтобы изменить порядок печати.'
+ entries.forEach(({item,r,i,j},index)=>{
+  let card=queue.children[index]
+  if(!card){
+   card=document.createElement('div')
+   card.className='queueEntry';card.dataset.sortRow=''
+   card.innerHTML='<span class="rowGrip"></span><button><img alt=""><span></span></button>'
+   queue.append(card)
+  }
+  card.region=r
+  card.classList.toggle('selected',r===active)
+  card.firstChild.textContent=index+1
+  const button=card.querySelector('button'),img=button.firstChild
+  button.lastChild.textContent='Фото '+(i+1)+' · участок '+(j+1)
+  button.setAttribute('aria-pressed',r===active)
+  if(img.getAttribute('src')!==r.preview)img.src=r.preview
+  button.onclick=()=>{
+   item.active=j;partMode=true;choosePhoto(item)
+   source.scrollIntoView({block:'center'})
+  }
+  button.onkeydown=e=>{
+   if(!e.altKey||!['ArrowUp','ArrowDown'].includes(e.key))return
+   e.preventDefault()
+   queueSort.move(index,clamp(index+(e.key==='ArrowDown'?1:-1),entries.length-1))
+  }
+ })
+ while(queue.children.length>entries.length)queue.lastChild.remove()
+ if($('proofImage').getAttribute('src')!==active.preview)$('proofImage').src=active.preview
+ $('proofTitle').value='Фото '+(album.indexOf(current)+1)+' · участок '+(current.active+1)+' · № '+(entries.findIndex(e=>e.r===active)+1)
+}
+$('groupPhotos').onclick=()=>{customOrder=null;render()}
+function target(){
+ if(!partMode)return current
+ return current.regions[current.active].effects??={...neutral}
+}
+function syncTools(){
+ const t=target()
+ $('light').value=t.light
+ $('contrast').value=t.contrast
+ $('mirror').setAttribute('aria-pressed',t.mirror)
+ $('negative').setAttribute('aria-pressed',t.negative)
+ $('editPhoto').setAttribute('aria-pressed',!partMode)
+ $('editPart').setAttribute('aria-pressed',partMode)
+}
+$('editPhoto').onclick=()=>{partMode=false;syncTools();render()}
+$('editPart').onclick=()=>{partMode=true;syncTools();render()}
+$('contrast').oninput=e=>target().contrast=+e.target.value
+for(const key of ['mirror','negative'])$(key).onclick=()=>{
+ const t=target();t[key]=!t[key];syncTools();render()
+}
+$('resetEdits').onclick=()=>{
+ const t=target()
+ if(!partMode)while(current.angle)rotatePhoto()
+ Object.assign(t,neutral)
+ choosePhoto(current)
+}
 function sourceImage(item){
  const [w,h]=photoSize(item)
  const scale=Math.min(1,1400/Math.max(w,h))
@@ -392,6 +481,7 @@ function enableReordering(button,item,from){
   if(!button.isConnected)return
   if(to!==from){
    before.splice(to,0,...before.splice(from,1))
+   customOrder=null
    album.splice(from,1)
    album.splice(to,0,item)
    choosePhoto(item)
@@ -462,8 +552,9 @@ function choosePhoto(item){
  $('reorderTip').hidden=album.length<2
  current=item
  drag=null
+ $('effects').hidden=!item
  $('cropTools').hidden=!item
- if(!item){$('gallery').replaceChildren();$('original').removeAttribute('src');render();return}
+ if(!item){queue.replaceChildren();customOrder=null;$('gallery').replaceChildren();$('original').removeAttribute('src');render();return}
  $('gallery').replaceChildren(...album.map((entry,i)=>{
   const button=document.createElement('button'),img=new Image(),number=document.createElement('b')
   img.src=entry.thumb;img.alt=entry.name
@@ -472,7 +563,7 @@ function choosePhoto(item){
   button.append(img,number)
   enableReordering(button,entry,i)
   button.setAttribute('aria-pressed',entry===item)
-  button.onclick=()=>choosePhoto(entry)
+  button.onclick=()=>{partMode=false;choosePhoto(entry)}
   return button
  }))
  $('appendPhoto').disabled=album.length>=5
@@ -496,23 +587,24 @@ async function loadPhotos(input,append){
   return
  }
  loadingPhotos=true
+ $('effects').hidden=true
  $('photo').disabled=true
  $('cropTools').hidden=true
  if(!append){
   for(const item of album)item.photo.close()
-  album=[];current=null
+  album=[];current=null;customOrder=null;queue.replaceChildren()
  }
  render()
  const added=[]
  try{
   for(const file of files){
    photoMessage('Открываю фото '+(added.length+1)+' из '+files.length+'…')
-   const item={photo:await createImageBitmap(file),name:file.name,light:0,angle:0,active:0,regions:[whole()]}
+   const item={photo:await createImageBitmap(file),name:file.name,...neutral,active:0,regions:[whole()]}
    added.push(item)
    item.thumb=sourceImage(item)
   }
   album.push(...added)
-  current=added[0]
+  current=added[0];partMode=false
   photoMessage('')
  }catch{
   for(const item of added)item.photo.close()
@@ -533,7 +625,7 @@ $('deletePhoto').onclick=()=>{
  photoMessage('')
  choosePhoto(album[Math.min(index,album.length-1)])
 }
-$('light').oninput=()=>{if(current)current.light=+$('light').value}
+$('light').oninput=()=>{if(current)target().light=+$('light').value}
 function positionFrame(){
  const {x,y,w,h}=current.regions[current.active]
  Object.assign($('frame').style,{left:x*100+'%',top:y*100+'%',width:w*100+'%',height:h*100+'%'})
@@ -545,6 +637,7 @@ function positionFrame(){
 }
 function selectRegion(i){
  current.active=i
+ syncTools()
  $('regions').replaceChildren(...current.regions.map((r,j)=>{
   const button=document.createElement('button')
   button.textContent=j+1
@@ -557,12 +650,21 @@ function selectRegion(i){
  positionFrame()
  render()
 }
-$('rotate').onclick=()=>{
+function rotatePhoto(){
  current.angle=(current.angle+1)%4
- current.regions=current.regions.map(({x,y,w,h})=>({x:1-y-h,y:x,w:h,h:w}))
- current.thumb=sourceImage(current);choosePhoto(current)
+ for(const r of current.regions){
+  const {x,y,w,h}=r
+  Object.assign(r,{x:1-y-h,y:x,w:h,h:w})
+ }
+ current.thumb=sourceImage(current)
 }
-$('fit').onclick=()=>{current.regions[current.active]=whole();selectRegion(current.active)}
+$('rotate').onclick=()=>{
+ if(partMode){
+  const t=target();t.angle=(t.angle+1)%4
+ }else rotatePhoto()
+ choosePhoto(current)
+}
+$('fit').onclick=()=>{Object.assign(current.regions[current.active],whole());selectRegion(current.active)}
 $('addRegion').onclick=()=>{
  current.regions.push({x:.25,y:.25,w:.5,h:.5})
  selectRegion(current.regions.length-1)
@@ -581,12 +683,12 @@ source.onpointerdown=e=>{
  const edge=e.target.dataset.edge
  const move=e.target===$('frame')&&(r.w<1||r.h<1)
  const [x,y]=pointer(e)
- drag={id:e.pointerId,x,y,r,move,edge}
+ drag={id:e.pointerId,x,y,r:{x:r.x,y:r.y,w:r.w,h:r.h},move,edge}
  source.setPointerCapture(e.pointerId)
 }
 source.onlostpointercapture=()=>drag=null
 function updateRegion(r){
- current.regions[current.active]=r
+ Object.assign(current.regions[current.active],r)
  positionFrame()
  render()
 }

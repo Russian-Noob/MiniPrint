@@ -28,8 +28,8 @@
 </article>
 <article hidden><h2>Текст <small id="count"></small></h2><label>Длина страницы, мм (до 1000)<input type="number" id="lengthMm" min="1" max="1000" placeholder="Авто"></label><textarea id="note" rows="5" placeholder="Введите текст">MiniPrint</textarea>
 <div class="row"><select id="family"><option value="Arial">Без засечек</option><option value="Georgia">С засечками</option><option value="monospace">Моноширинный</option></select><select id="align"><option value="center">По центру</option><option value="left">Слева</option><option value="right">Справа</option></select></div></article>
-<article hidden><h2>Кадрирование</h2>
-<p>Выберите до пяти фото. Они напечатаются по порядку, вместе со всеми выбранными участками.</p>
+<article hidden><h2>Редактор фото</h2>
+<p>Выберите до пяти фото. Участки разных фото можно объединить в одну очередь.</p>
 <input id="photo" type="file" multiple accept="image/*" aria-label="Выбрать новый набор фотографий">
 <p id="photoStatus" role="status" hidden></p>
 <div id="cropTools" hidden>
@@ -37,6 +37,11 @@
  <div id="gallery" aria-label="Фотографии в порядке печати"></div>
  <div class="row"><button id="appendPhoto"><i>Plus</i>Добавить</button><button id="deletePhoto"><i>Trash2</i>Убрать фото</button></div>
  <input id="morePhotos" type="file" multiple accept="image/*" hidden>
+ <div id="queueBox" hidden>
+  <div class="row"><strong>Порядок печати</strong><button id="groupPhotos">По фото</button></div>
+  <p>Перетащите за номер. Нажмите на миниатюру, чтобы изменить участок.</p>
+  <div id="queue"></div>
+ </div>
  <p>Потяните за угол рамки или выделите область на фото. Перетащите рамку, чтобы сдвинуть её.</p>
  <div id="cropSource" tabindex="0" aria-label="Кадрирование. Стрелки перемещают рамку, Shift со стрелками меняет её размер.">
   <img id="original" alt="Исходное фото" draggable="false">
@@ -45,10 +50,17 @@
  <div class="row"><strong>Участки</strong><output id="cropSize"></output></div>
  <div id="regions" class="row" aria-label="Участки в порядке печати"></div>
  <div class="row"><button id="addRegion"><i>Plus</i>Участок</button><button id="removeRegion"><i>Trash2</i>Удалить</button></div>
- <div class="row"><button id="fit">Фото целиком</button><button id="rotate"><i>RotateCw</i>Повернуть</button></div>
- <p>Каждый участок печатается отдельно по номеру. Яркость применяется ко всем участкам выбранного фото.</p>
+ <button id="fit">Фото целиком</button>
+ <div class="row" id="editScope"><button id="editPhoto" aria-pressed="true">Всё фото</button><button id="editPart" aria-pressed="false">Этот участок</button></div>
+ <div id="proof"><img id="proofImage" alt="Результат обработки участка"><output id="proofTitle"></output></div>
 </div>
-<label for="light">Яркость</label><div class="row scale"><input id="light" type="range" min="-100" max="100" value="0"><output for="light" id="lightValue">50%</output></div></article>
+<label for="light">Яркость</label><div class="row scale"><input id="light" type="range" min="-100" max="100" value="0"><output for="light" id="lightValue">50%</output></div>
+<div id="effects" hidden>
+ <label for="contrast">Контраст</label><div class="row scale"><input id="contrast" type="range" min="0" max="200" value="100"><output for="contrast" id="contrastValue">100%</output></div>
+ <div class="row"><button id="mirror" aria-pressed="false">Отразить</button><button id="negative" aria-pressed="false">Негатив</button></div>
+ <button id="rotate"><i>RotateCw</i>Повернуть на 90°</button>
+ <button id="resetEdits">Сбросить обработку</button>
+</div></article>
 <article hidden><h2>Документ</h2><p id="privacy">Выбирайте только доверенные файлы. Для обработки файл передаётся локальному серверу MiniPrint на компьютере.</p><input id="file" type="file" accept=".xlsx,.docx,.pdf"><p>Word, Excel или PDF до 20 МБ и 40 страниц. Масштаб каждой страницы подбирается по ширине ленты. Мелкий текст может стать нечитаемым.</p><label><input id="trim" type="checkbox" checked> Убрать пустые поля и увеличить содержимое</label><strong id="result"></strong></article>
 <article id="modular" hidden>
 <h2>Модульный <small id="moduleCount"></small></h2>
