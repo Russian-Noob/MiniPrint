@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id)
 const types={text:'Текст',date:'Дата',photo:'Фото',qr:'QR-код',icon:'Значок'}
 const encoder=new TextEncoder()
 qrcode.stringToBytes=s=>Array.from(encoder.encode(s))
-const defaults={icon:'none',side:'left',frame:'none',size:40,bold:false,align:'center',photoSize:100,qrScale:6}
+const defaults={thickness:2,iconSize:36,icon:'none',side:'left',frame:'none',size:40,bold:false,align:'center',photoSize:100,qrScale:6}
 const empty=()=>({...defaults,type:'text',text:'',days:0,fixed:'',qr:'',photo:''})
 const pictures=new WeakMap()
 const codes=new WeakMap()
@@ -27,6 +27,8 @@ function checkTemplate(pair){
  if(typeof name!=='string'||!name.trim()||name.length>96||!t||
     !Number.isInteger(t.size)||t.size<16||t.size>40||typeof t.bold!=='boolean'||
     !Array.isArray(t.rows)||!t.rows.length||t.rows.length>32)throw Error()
+ if(t.thickness===undefined)t.thickness=2
+ if(!Number.isInteger(t.thickness)||t.thickness<1||t.thickness>8)throw Error()
  if(t.frame===undefined)t.frame='none'
  if(typeof t.frame!=='string'||!Object.hasOwn(frames,t.frame))throw Error()
  for(const r of t.rows){
@@ -36,8 +38,12 @@ function checkTemplate(pair){
      r.text.length>96||encoder.encode(r.qr).length>512||
      (r.fixed&&(!/^\d{4}-\d\d-\d\d$/.test(r.fixed)||new Date(r.fixed).toISOString().slice(0,10)!==r.fixed)))throw Error()
   // Legacy templates stored a single font size and weight.
-  for(const [key,value] of Object.entries({...defaults,size:t.size,bold:t.bold}))
+  const oldSize=r.size??t.size
+  const iconSize=r.type==='icon'?oldSize:Math.min(oldSize,36)
+  for(const [key,value] of Object.entries({...defaults,size:t.size,bold:t.bold,iconSize}))
    if(r[key]===undefined)r[key]=value
+  if(!Number.isInteger(r.iconSize)||r.iconSize<16||r.iconSize>96||
+     !Number.isInteger(r.thickness)||r.thickness<1||r.thickness>8)throw Error()
   if(typeof r.icon!=='string'||!Object.hasOwn(icons,r.icon)||(r.type==='icon'&&r.icon==='none')||
      !['left','right'].includes(r.side)||typeof r.frame!=='string'||!Object.hasOwn(frames,r.frame))throw Error()
   if(!Number.isInteger(r.size)||r.size<16||r.size>96||typeof r.bold!=='boolean'||
@@ -52,8 +58,9 @@ function checkTemplate(pair){
  }
 }
 
-const padding=frame=>frame==='none'?0:frame==='double'?14:10
-const contentWidth=(r,outer)=>384-2*(padding(outer.frame)+padding(r.frame))
+const padding=({frame,thickness})=>frame==='none'?0:
+ frame==='double'?Math.max(14,7+2*thickness):Math.max(10,6+thickness)
+const contentWidth=(r,outer)=>384-2*(padding(outer)+padding(r))
 function qrMetrics(r,outer){
  const qr=r.qr.trim()&&encoder.encode(r.qr).length<=512?codeFor(r):null
  const cells=qr?qr.getModuleCount()+8:29
@@ -66,8 +73,8 @@ function formatControls(r,index,render,outer){
  const bar=document.createElement('div')
  bar.className='moduleFormat'
  const isText=['text','date','icon'].includes(r.type)
- const key=isText?'size':r.type==='photo'?'photoSize':'qrScale'
- const title=r.type==='icon'?'Размер':isText?'Шрифт':r.type==='photo'?'Размер фото':'Размер QR'
+ const key=r.type==='icon'?'iconSize':isText?'size':r.type==='photo'?'photoSize':'qrScale'
+ const title=r.type==='icon'?'Размер значка':isText?'Шрифт':r.type==='photo'?'Размер фото':'Размер QR'
  const slider=document.createElement('input'),out=document.createElement('output')
  slider.type='range'
  slider.className=key
@@ -121,7 +128,7 @@ function formatControls(r,index,render,outer){
 
 export function modules({canvas,mono,date,render,select,getSetting,saveSetting,msg}){
  let rows=[empty()]
- const outer={frame:'none'}
+ const outer={frame:'none',thickness:2}
  const formats=new WeakMap()
  function outerPicker(){
   $('moduleFrame').replaceChildren(decoration(outer,()=>{
@@ -268,12 +275,12 @@ export function modules({canvas,mono,date,render,select,getSetting,saveSetting,m
   return g.canvas
  }
  function draw(){
-  const border=padding(outer.frame)
+  const border=padding(outer)
   let height=border,start=0,error=''
   const cuts=[]
   const layout=rows.map((r,i)=>{
    const fail=text=>{error||='Строка '+(i+1)+'. '+text}
-   const pad=padding(r.frame),width=contentWidth(r,outer)
+   const pad=padding(r),width=contentWidth(r,outer)
    let h=40,image,qr,scale,text=''
    if(r.type==='photo'){
     if(r.photo)image=photoPage(r)
@@ -300,13 +307,15 @@ export function modules({canvas,mono,date,render,select,getSetting,saveSetting,m
     else text=r.fixed?r.fixed.split('-').reverse().join('.'):date(r.days)
    }else if(r.type==='text')text=r.text.trim()
    if(r.type==='text'||r.type==='date')h=Math.max(40,r.size)
-   if(r.type==='icon')h=r.size+8
+   const icon=['icon','text','date'].includes(r.type)&&r.icon!=='none'
+   if(r.type==='icon')h=r.iconSize+8
+   else if(icon)h=Math.max(h,r.iconSize+4)
    const rowHeight=h+2*pad
    const lastMargin=i===rows.length-1?border:0
    if(height-start+rowHeight+lastMargin>1024){cuts.push(height);start=height}
    const y=height+pad; height+=rowHeight
    return g=>{
-    if(pad)paintFrame(g,r.frame,y-pad,rowHeight,border)
+    if(pad)paintFrame(g,r,y-pad,rowHeight,border)
     if(image)g.drawImage(image,0,y)
     if(qr){
      const n=qr.getModuleCount(),left=Math.floor((384-n*scale)/2)
@@ -315,11 +324,10 @@ export function modules({canvas,mono,date,render,select,getSetting,saveSetting,m
     }
     const fit=$('moduleRows').children[i].querySelector('.fitNote')
     if(fit)fit.hidden=true
-    const icon=['icon','text','date'].includes(r.type)&&r.icon!=='none'
     const left=8+pad+border
     if(!text){
      if(icon){
-      const size=Math.min(r.size,h-4)
+      const size=r.iconSize
       paintIcon(g,r.icon,{left,center:(384-size)/2,right:384-left-size}[r.align],y+(h-size)/2,size)
      }
      return
@@ -327,7 +335,7 @@ export function modules({canvas,mono,date,render,select,getSetting,saveSetting,m
     for(let n=r.size;n>=16;n--){
      g.font=(r.bold?'bold ':'')+n+'px Arial'
      const m=g.measureText(text)
-     const size=Math.min(n,h-4),gap=icon?size+6:0,total=m.width+gap
+     const size=r.iconSize,gap=icon?size+6:0,total=m.width+gap
      if(total>width-16||m.actualBoundingBoxAscent+m.actualBoundingBoxDescent>h-2)continue
      if(n<r.size){
       fit.textContent='Чтобы строка поместилась, размер уменьшен до '+n+'.'
@@ -344,7 +352,7 @@ export function modules({canvas,mono,date,render,select,getSetting,saveSetting,m
   })
   height+=border
   const g=canvas(height)
-  if(border)paintFrame(g,outer.frame,0,height)
+  if(border)paintFrame(g,outer,0,height)
   for(const paint of layout)paint(g)
   const page=mono(g)
   page.cuts=cuts
@@ -360,18 +368,18 @@ export function modules({canvas,mono,date,render,select,getSetting,saveSetting,m
   // Save only the visible type, never hidden content from an earlier choice.
   const snapshot=rows.map(r=>{
    const copy={...empty(),type:r.type,size:r.size,bold:r.bold,align:r.align,
-    photoSize:r.photoSize,qrScale:r.qrScale,frame:r.frame,icon:r.icon,side:r.side}
+    photoSize:r.photoSize,qrScale:r.qrScale,frame:r.frame,thickness:r.thickness,iconSize:r.iconSize,icon:r.icon,side:r.side}
    if(r.type==='date'){copy.days=r.fixed?0:r.days;copy.fixed=r.fixed}
    else copy[r.type]=r[r.type]
    return copy
   })
-  saved.set(name,{frame:outer.frame,size:40,bold:false,rows:snapshot})
+  saved.set(name,{frame:outer.frame,thickness:outer.thickness,size:40,bold:false,rows:snapshot})
   persist();$('modSaved').value=name
  }
  $('modSaved').onchange=e=>{
   const t=saved.get(e.target.value)
   if(!t)return
-  outer.frame=t.frame;outerPicker()
+  outer.frame=t.frame;outer.thickness=t.thickness;outerPicker()
   rows=t.rows.map(r=>({...r}))
   redraw();select(4)
  }

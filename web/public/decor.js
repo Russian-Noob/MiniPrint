@@ -22,11 +22,32 @@ export function decoration(r,update,outer=false){
  const summary=document.createElement('summary')
  panel.append(summary)
  const hasIcon=['text','date','icon'].includes(r.type)
+ function slider(key,title,min,max){
+  const line=document.createElement('label')
+  line.className='decorScale'
+  const input=document.createElement('input'),out=document.createElement('output')
+  input.type='range';input.min=min;input.max=max;input.value=r[key]
+  input.className=key
+  input.setAttribute('aria-label',title)
+  out.value=input.value
+  input.oninput=e=>{
+   e.stopPropagation()
+   r[key]=+input.value
+   out.value=input.value
+   update()
+  }
+  line.append(title,input,out)
+  panel.append(line)
+  return line
+ }
+ let iconControl
  function refresh(){
   summary.textContent=(outer?'Весь модуль · ':'')+(hasIcon?(r.icon==='none'?'Значок':icons[r.icon][0])+' · ':'')+
    (r.frame==='none'&&!outer?'Рамка':frames[r.frame])
   for(const b of panel.querySelectorAll('button'))b.setAttribute('aria-pressed',r[b.dataset.key]===b.value)
   side.hidden=r.icon==='none'||r.type==='icon'
+  if(iconControl)iconControl.hidden=r.icon==='none'
+  thickness.hidden=r.frame==='none'
  }
  function choices(key,options,visual){
   const grid=document.createElement('div')
@@ -48,11 +69,13 @@ export function decoration(r,update,outer=false){
   if(r.type==='icon')delete names.none
   choices('icon',names,id=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[id][1]}"/></svg>`)
   if(r.type!=='icon'){
+   iconControl=slider('iconSize','Размер значка',16,96)
    panel.append(side)
    side.append(choices('side',{left:'Слева',right:'Справа'},(_,title)=>title))
   }
  }
  choices('frame',frames,(id,title)=>`<span class="${id}">${title}</span>`)
+ const thickness=slider('thickness','Толщина рамки',1,8)
  refresh()
  return panel
 }
@@ -63,17 +86,22 @@ export function paintIcon(g,id,x,y,size){
  g.stroke(new Path2D(icons[id][1]))
  g.restore()
 }
-export function paintFrame(g,style,y,height,inset=0){
+export function paintFrame(g,{frame,thickness},y,height,inset=0){
  const width=384-2*inset
+ // Keep both edges of a stroke on integer dots, including odd widths.
+ const edge=2+thickness/2
  g.save()
- g.translate(inset,0)
- g.lineWidth=2;g.strokeStyle='black'
- if(style==='dash')g.setLineDash([9,5])
- if(style==='dots'){g.lineCap='round';g.setLineDash([1,5])}
+ g.translate(inset,y)
+ g.lineWidth=thickness;g.strokeStyle='black'
+ if(frame==='dash')g.setLineDash([5+2*thickness,3+thickness])
+ if(frame==='dots'){g.lineCap='round';g.setLineDash([1,3+thickness])}
  g.beginPath()
- if(style==='round')g.roundRect(3,y+3,width-6,height-6,13)
- else g.rect(3,y+3,width-6,height-6)
- if(style==='double')g.rect(8,y+8,width-16,height-16)
+ if(frame==='round')g.roundRect(edge,edge,width-2*edge,height-2*edge,13)
+ else g.rect(edge,edge,width-2*edge,height-2*edge)
+ if(frame==='double'){
+  const inner=edge+thickness+3
+  g.rect(inner,inner,width-2*inner,height-2*inner)
+ }
  g.stroke()
  g.restore()
 }
