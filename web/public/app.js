@@ -386,12 +386,25 @@ function sourceImage(item){
 function enableReordering(button,item,from){
  const gallery=$('gallery')
  let gesture=null
- function move(to){
-  if(to===from||!button.isConnected)return
-  album.splice(from,1)
-  album.splice(to,0,item)
-  choosePhoto(item)
-  gallery.children[to].focus({preventScroll:true})
+ const positions=()=>Array.from(gallery.children,b=>b.getBoundingClientRect())
+ const motion={duration:230,easing:'cubic-bezier(.2,.8,.25,1)'}
+ function move(to,before=positions()){
+  if(!button.isConnected)return
+  if(to!==from){
+   before.splice(to,0,...before.splice(from,1))
+   album.splice(from,1)
+   album.splice(to,0,item)
+   choosePhoto(item)
+   gallery.children[to].focus({preventScroll:true})
+  }
+  if(reducedMotion.matches)return
+  const after=positions()
+  Array.from(gallery.children).forEach((b,i)=>{
+   const x=before[i].left-after[i].left,y=before[i].top-after[i].top
+   if(Math.abs(x)+Math.abs(y)>.5)b.animate([
+    {transform:`translate(${x}px,${y}px)`},{transform:'none'}
+   ],motion)
+  })
  }
  button.onkeydown=e=>{
   if(!e.altKey||!['ArrowLeft','ArrowRight'].includes(e.key))return
@@ -401,7 +414,10 @@ function enableReordering(button,item,from){
  button.setAttribute('aria-keyshortcuts','Alt+ArrowLeft Alt+ArrowRight')
  button.onpointerdown=e=>{
   if(!e.isPrimary||e.button!==0||album.length<2)return
-  gesture={id:e.pointerId,x:e.clientX,to:from,boxes:Array.from(gallery.children,b=>b.getBoundingClientRect())}
+  for(const b of gallery.children)for(const animation of b.getAnimations())animation.cancel()
+  gesture={id:e.pointerId,x:e.clientX,to:from,boxes:positions()}
+  window.addEventListener('keydown',escape)
+  window.addEventListener('blur',cancel)
   button.setPointerCapture(e.pointerId)
  }
  button.onpointermove=e=>{
@@ -411,20 +427,34 @@ function enableReordering(button,item,from){
   gesture.moved=true
   const boxes=gesture.boxes
   const shift=Math.max(boxes[0].left-boxes[from].left,Math.min(dx,boxes.at(-1).left-boxes[from].left))
+  gallery.classList.add('sorting')
   button.classList.add('moving')
   button.style.transform='translateX('+shift+'px) translateY(-6px)'
   const left=boxes[from].left+shift
   gesture.to=boxes.reduce((best,b,i)=>Math.abs(b.left-left)<Math.abs(boxes[best].left-left)?i:best,0)
-  Array.from(gallery.children).forEach((b,i)=>b.classList.toggle('destination',i===gesture.to&&i!==from))
+  // The target follows the original slots, independent of the animated positions.
+  const to=gesture.to
+  Array.from(gallery.children).forEach((b,i)=>{
+   if(i===from)return
+   const target=i>=to&&i<from?i+1:i<=to&&i>from?i-1:i
+   b.style.transform=target===i?'':`translateX(${boxes[target].left-boxes[i].left}px)`
+  })
  }
+ function escape(e){if(e.key==='Escape')cancel()}
+ function cancel(){if(gesture)finish({pointerId:gesture.id,type:'cancel'})}
  function finish(e){
   if(!gesture||gesture.id!==e.pointerId)return
   const {to,moved}=gesture
   gesture=null
-  button.style.transform=''
+  window.removeEventListener('keydown',escape)
+  window.removeEventListener('blur',cancel)
+  if(button.hasPointerCapture(e.pointerId))button.releasePointerCapture(e.pointerId)
+  if(!moved)return
+  const before=positions()
+  gallery.classList.remove('sorting')
   button.classList.remove('moving')
-  for(const b of gallery.children)b.classList.remove('destination')
-  if(e.type==='pointerup'&&moved)move(to)
+  for(const b of gallery.children)b.style.transform=''
+  move(e.type==='pointerup'?to:from,before)
  }
  button.onpointerup=button.onpointercancel=button.onlostpointercapture=finish
 }
