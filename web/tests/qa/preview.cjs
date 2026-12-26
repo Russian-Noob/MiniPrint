@@ -9,17 +9,20 @@ require('./common.cjs')('preview',async({p,mode,log})=>{
   if(i===4)await p.fill('.moduleRow input:not([type=range])','MiniPrint')
   for(const width of [320,390,768,820,1280]){
    await p.setViewportSize({width,height:820})
-   const ok=await p.evaluate(()=>{
+   await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+   const result=await p.evaluate(()=>{
     const rect=s=>document.querySelector(s).getBoundingClientRect()
     const stage=rect('#stage'),paper=rect('#paper'),arrow=rect('.along'),badge=rect('.paperSize')
-    return document.documentElement.scrollWidth<=innerWidth&&
+    const ok=document.documentElement.scrollWidth<=innerWidth&&
      ['.printer','#paper','.paperSize', ...Array.from(document.querySelectorAll('#paper canvas'),(_,i)=>'#paper canvas:nth-child('+(i+1)+')')]
      .every(s=>Math.abs(rect(s).left+rect(s).right-stage.left-stage.right)<2)&&
      arrow.width===1&&rect('.across').height===arrow.width&&
      arrow.left-paper.right>=18&&arrow.right+8<=stage.right&&badge.top>paper.bottom&&
      Math.abs(arrow.height-paper.height)<2&&Math.abs(rect('.across').width-paper.width)<2
+    return {ok,stage,paper,arrow,badge,across:rect('.across'),printer:rect('.printer'),
+      canvas:rect('#paper canvas'),scrollWidth:document.documentElement.scrollWidth}
    })
-   log(ok,'centred preview '+i+' at '+width)
+   log(result.ok,'centred preview '+i+' at '+width,result.ok?'':result)
    if((i===2&&width===1280)||(i===4&&width===320))await p.locator('#stage').screenshot({path:'preview'+width+'.png'})
   }
  }

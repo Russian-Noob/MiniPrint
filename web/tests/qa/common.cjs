@@ -3,7 +3,11 @@ process.chdir(require('path').resolve(__dirname,'../../../build/qa'))
 module.exports=async(name,fn)=>{
  if(process.argv[2]?.includes('127.0.0.1'))name+='-local'
  const b=await chromium.launch({channel:process.env.MINIPRINT_BROWSER || 'msedge'})
- const log=(ok,t,details='')=>{if(!ok)process.exitCode=1;fs.appendFileSync(name+'.log',(ok?'PASS ':'FAIL ')+t+' '+JSON.stringify(details)+'\n')}
+ const log=(ok,t,details='')=>{
+  const line=(ok?'PASS ':'FAIL ')+t+' '+JSON.stringify(details)
+  if(!ok){process.exitCode=1;console.error(name,line)}
+  fs.appendFileSync(name+'.log',line+'\n')
+ }
  fs.writeFileSync(name+'.log','')
  try{
  const p=await b.newPage({viewport:{width:360,height:800},hasTouch:true})
