@@ -16,6 +16,7 @@ require('./common.cjs')('regions',async({p,mode,log,raster,sim,print,set})=>{
  await p.mouse.move(b.x,b.y,{steps:5});await p.mouse.up()
  log(await hash()===expected,'interleave photos with mouse')
  await p.click('#groupPhotos')
+ await p.locator('#queue').evaluate(el=>Promise.all(el.getAnimations({subtree:true}).map(a=>a.finished)))
  await p.locator('#queue').evaluate(el=>el.scrollIntoView({block:'center'}))
  const session=await p.context().newCDPSession(p)
  for(const [type,touchPoints] of [['touchStart',[await grip(2)]],['touchMove',[await grip(1)]],['touchEnd',[]]])
