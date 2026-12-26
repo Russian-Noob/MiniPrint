@@ -11,7 +11,8 @@ permissions:
 concurrency: miniprint-pages
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    # Playwright 1.56.1 supports Ubuntu 24.04, but not the 26.04 runner.
+    runs-on: ubuntu-24.04
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
