@@ -39,5 +39,7 @@ export function setupPrintBar(mobile, reducedMotion) {
   mobile.addEventListener('change', layoutPrintBar)
   window.addEventListener('scroll', () => dockPrintBar(true), { passive: true })
   window.addEventListener('resize', () => dockPrintBar())
-  new ResizeObserver(() => dockPrintBar()).observe(document.querySelector('main'))
+  new ResizeObserver(() => requestAnimationFrame(() => dockPrintBar())).observe(
+    document.querySelector('main'),
+  )
 }

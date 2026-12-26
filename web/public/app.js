@@ -47,7 +47,7 @@ function markParts() {
         'Возможны зазоры.'
       : ''
 }
-new ResizeObserver(markParts).observe($('paper'))
+new ResizeObserver(() => requestAnimationFrame(markParts)).observe($('paper'))
 function percent(input, output, value = +$(input).value) {
   const label = String(value).replace('.', ',') + '%'
   if ($(output).value === label && $(input).hasAttribute('aria-valuetext')) return
