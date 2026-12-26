@@ -292,8 +292,11 @@ summary {
   content: '⇅';
   font-size: 16px;
 }
-.row:has(#templates) {
+.row:has(#templates, #modSaved) {
   flex-wrap: wrap;
+}
+#modSaved {
+  flex: 1 1 132px;
 }
 #textPanel .row {
   flex-wrap: wrap;
