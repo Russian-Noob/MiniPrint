@@ -1,0 +1,17 @@
+{
+  "name": "miniprint-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p jsconfig.json && tsc -p worker.json",
+    "test": "python tests/run_local.py",
+    "build": "python build_site.py"
+  },
+  "devDependencies": {
+    "@types/web-bluetooth": "0.0.21",
+    "esbuild": "0.25.12",
+    "playwright": "1.56.1",
+    "sharp": "0.34.5",
+    "typescript": "5.9.3"
+  }
+}

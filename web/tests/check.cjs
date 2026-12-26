@@ -1,14 +1,14 @@
 const assert=require('node:assert/strict')
 ;(async()=>{
- const b=await require('playwright').chromium.launch({channel:'msedge'})
+ const b=await require('playwright').chromium.launch({channel:process.env.MINIPRINT_BROWSER || 'msedge'})
  try{
  const p=await b.newPage({viewport:{width:1280,height:910}})
  p.setDefaultTimeout(5000)
  const errors=[]
  p.on('pageerror',e=>errors.push(e.message))
- await p.goto('http://127.0.0.1:8765/')
+ await p.goto(process.argv[2]||'http://127.0.0.1:8765/')
  await p.waitForSelector('canvas')
- await p.evaluate(()=>navigator.serviceWorker.ready.then(()=>true))
+ await p.waitForFunction(()=>navigator.serviceWorker.controller)
  await p.screenshot({path:'build/site.png'})
  assert.equal(await p.locator('canvas').evaluate(c=>c.height),120)
  await p.click('nav button:nth-child(2)')

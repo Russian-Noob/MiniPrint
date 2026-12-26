@@ -1,126 +1,396 @@
 <!doctype html>
-<html lang="ru" data-version="miniprint-site-v3"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MiniPrint</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="192.png"><link rel="stylesheet" href="style.css">
-<header>
- <div class="topbar">
-  <div class="brand"><img src="mark.svg" width="44" alt="">MiniPrint</div>
-  <div id="device">
-   <div class="deviceLine"><b>MXW01</b><span id="state">Не подключён</span>
-    <button id="battery" disabled title="Заряд принтера"><span class="cell"></span><b id="charge">—</b></button>
-   </div>
-   <div id="hint" role="status">Включите принтер и выберите его в списке Bluetooth.</div>
-  </div>
-  <button id="connect"><i>Bluetooth</i><b id="action">Подключить</b></button>
-  <button title="Настройки" id="settings"><i>Settings</i></button>
- </div>
- <div id="updateNotice" role="status" hidden>
-  <span>Доступна новая версия. Сохраните изменения перед обновлением.</span>
-  <button id="applyUpdate">Обновить</button>
- </div>
- <div id="line" hidden></div>
-</header>
-<main>
-<nav><button class="active"><i>Tag</i>Этикетка</button><button><i>Type</i>Текст</button><button><i>Image</i>Фото</button><button><i>Plus</i>Модульный</button></nav>
-<section id="editor">
-<article>
-<h2>Этикетка <button type="button" id="labelFormat">50 × 15 мм</button></h2>
-<div class="row"><select id="templates" aria-label="Шаблоны"><option value="">Мои шаблоны</option></select><div class="templateActions"><button id="save"><i>Bookmark</i>Сохранить</button><button title="Удалить шаблон" id="del"><i>Trash2</i></button></div></div>
-<label>Строка 1</label><div class="row"><input id="first" aria-label="Строка 1"><button id="calendar" title="Дата"><i>CalendarDays</i></button></div>
-<label>Строка 2<input id="second" value="Лосось"></label>
-<label>Строка 3<input id="third" value="20"></label>
-<p>Оставьте третью строку пустой для переноса длинного названия.</p>
-</article>
-<article hidden><h2>Текст <small id="count"></small></h2><p>Длина ленты рассчитывается автоматически по тексту и шрифту. Максимум — 1 м.</p><textarea id="note" rows="5" placeholder="Введите текст">MiniPrint</textarea>
-<div class="row"><select id="family"><option value="Arial">Без засечек</option><option value="Georgia">С засечками</option><option value="monospace">Моноширинный</option></select><select id="align"><option value="center">По центру</option><option value="left">Слева</option><option value="right">Справа</option></select></div></article>
-<article hidden><h2>Редактор фото</h2>
-<p>Выберите до пяти фото. Участки разных фото можно объединить в одну очередь.</p>
-<input id="photo" type="file" multiple accept="image/*" aria-label="Выбрать новый набор фотографий">
-<p id="photoStatus" role="status" hidden></p>
-<div id="cropTools" hidden>
- <p id="reorderTip" hidden>Перетащите миниатюру, чтобы изменить порядок печати.</p>
- <div id="gallery" aria-label="Фотографии в порядке печати"></div>
- <div class="row"><button id="appendPhoto"><i>Plus</i>Добавить</button><button id="deletePhoto"><i>Trash2</i>Убрать фото</button></div>
- <input id="morePhotos" type="file" multiple accept="image/*" hidden>
- <div id="queueBox" hidden>
-  <div class="row"><strong>Порядок печати</strong><button id="groupPhotos">По фото</button></div>
-  <p>Перетащите за номер. Нажмите на миниатюру, чтобы изменить участок.</p>
-  <div id="queue"></div>
- </div>
- <p>Потяните за угол рамки или выделите область на фото. Перетащите рамку, чтобы сдвинуть её.</p>
- <div id="cropSource" tabindex="0" aria-label="Кадрирование. Стрелки перемещают рамку, Shift со стрелками меняет её размер.">
-  <img id="original" alt="Исходное фото" draggable="false">
-  <div id="frame"><b data-edge="nw"></b><b data-edge="ne"></b><b data-edge="sw"></b><b data-edge="se"></b></div>
- </div>
- <div class="row"><strong>Участки</strong><output id="cropSize"></output></div>
- <div id="regions" class="row" aria-label="Участки в порядке печати"></div>
- <div class="row"><button id="addRegion"><i>Plus</i>Участок</button><button id="removeRegion"><i>Trash2</i>Удалить</button></div>
- <button id="fit">Фото целиком</button>
- <div class="row" id="editScope"><button id="editPhoto" aria-pressed="true">Всё фото</button><button id="editPart" aria-pressed="false">Этот участок</button></div>
- <div id="proof"><img id="proofImage" alt="Результат обработки участка"><output id="proofTitle"></output></div>
-</div>
-<label for="light">Яркость</label><div class="row scale"><input id="light" type="range" min="-100" max="100" value="0"><output for="light" id="lightValue">50%</output></div>
-<div id="effects" hidden>
- <label for="contrast">Контраст</label><div class="row scale"><input id="contrast" type="range" min="0" max="200" value="100"><output for="contrast" id="contrastValue">100%</output></div>
- <div class="row"><button id="mirror" aria-pressed="false">Отразить</button><button id="negative" aria-pressed="false">Негатив</button></div>
- <button id="rotate"><i>RotateCw</i>Повернуть на 90°</button>
- <button id="resetEdits">Сбросить обработку</button>
-</div></article>
-<article id="modular" hidden>
-<h2>Модульный <small id="moduleCount"></small></h2>
-<p>От 1 до 32 строк. Лента удлиняется под содержимое. Фото и QR-коды обрабатываются на устройстве.</p>
-<div class="row"><select id="modSaved" aria-label="Модульные шаблоны"></select><button id="modSave">Сохранить</button><button id="modDelete" aria-label="Удалить шаблон"><i>Trash2</i></button></div>
-<p id="reorderRows" hidden>Чтобы поменять порядок, перетащите строку за её номер.</p>
-<div id="moduleFrame"></div>
-<div id="moduleRows"></div>
-<button id="addModule"><i>Plus</i>Добавить строку</button>
-<div class="row"><button id="modImport"><i>Upload</i>Импорт</button><button id="modExport"><i>Download</i>Экспорт</button></div>
-<input id="modJson" type="file" accept=".json" hidden>
-</article>
-<div id="font"><label>Размер шрифта</label><div class="row"><input type="range" min="16" max="40" value="40" id="size"><output id="points"></output><button id="bold" aria-pressed="false" title="Жирный">Ж</button></div></div>
-<div class="row" id="transfer"><button id="load"><i>Upload</i>Импорт</button><input id="json" type="file" accept=".json" hidden><button id="export"><i>Download</i>Экспорт</button></div>
-</section>
-<section id="preview"><h2>Предпросмотр<span></span><button title="Увеличить" id="expand"><i>Expand</i></button></h2>
-<div id="stage">
- <div id="drawing"><div class="printer" aria-hidden="true">
-  <svg class="face" viewBox="0 0 360 74">
-   <path fill="#fffdf8" d="M75 41 80 7Q178 2 279 7L285 41Z"/>
-   <path d="M97 16q66-3 161 0m-162 7q53-2 108-1" stroke="#bab1ca" stroke-width="3"/>
-   <path d="M4 71Q7 35 33 34Q155 29 328 34Q352 35 356 71" fill="#b9e5d7"/>
-   <path d="M18 54q4-11 21-12l36-1m231 0 19 1" stroke="white" stroke-width="4"/>
-   <path d="M116 29h127" stroke-width="3"/>
-   <g fill="#f3aca8" stroke="none"><ellipse cx="149" cy="58" rx="8" ry="4"/><ellipse cx="211" cy="58" rx="8" ry="4"/></g>
-   <g fill="currentColor"><ellipse cx="158" cy="51" rx="2.4" ry="4"/><ellipse cx="202" cy="51" rx="2.4" ry="4"/></g>
-   <path d="M173 54q7 9 14 0m-116 1 4-6m4 6 4-6m4 6 4-6"/>
-   <circle class="lamp" cx="299" cy="52" r="6"/>
-   <path fill="#ffda86" d="m43 2 3 10 10 4-10 3-3 10-4-10-10-3 10-4z"/>
-   <path d="m313 18 2-9m6 12 7-8m-1 14 10-3" stroke="#bd7264" stroke-width="3"/>
-  </svg>
- </div>
- <div id="sheet"><div id="paper"></div><div id="cuts" aria-hidden="true"></div>
-  <div id="dimensions" hidden>
-   <div class="axis across"></div>
-   <div class="axis along"></div>
-   <div class="paperSize">384 × <span id="heightDots"></span> <span id="heightMm"></span></div>
-  </div>
- </div></div><small id="measure"></small>
-</div>
-<div class="row"><strong>Плотность</strong><input id="density" aria-label="Плотность печати" type="range" min="50" max="100" value="100"><output id="power" for="density">100%</output></div>
-<div class="row" id="copyControls"><strong>Копии</strong><span></span><button id="minus" aria-label="Уменьшить количество копий">−</button><output id="copies" aria-label="Копии">1</output><button id="plus" aria-label="Увеличить количество копий">+</button></div>
-<div id="noticeSlot"><div id="printNotices">
-<p id="lowCharge" role="status" hidden></p>
-<p id="storageWarning" role="status" hidden></p>
-<small id="partsInfo"></small>
-<div id="job" hidden>
-<div role="status" id="jobTitle"></div><div id="jobDetail"></div>
-<progress id="progress" max="100" value="0" aria-label="Передано данных"></progress>
-</div>
-<p role="status" id="message"></p>
-</div></div>
-<div id="printSlot"><div id="printBar"><button id="print"><i>Printer</i><b>Печать</b></button></div></div>
-<div class="row"><button id="png"><i>Download</i>Сохранить PNG</button><button id="system">Печать через ОС</button></div>
-<details id="help"><summary>Как подключить принтер?</summary><p id="support">Откройте сайт в Chrome на Android, Windows, macOS или ChromeOS. Включите MXW01, отключите его от других устройств и нажмите «Подключить». Выберите принтер в списке Bluetooth. Чтобы обновить заряд, нажмите на батарейку.</p></details></section>
-</main>
-<dialog id="prefs"><h2>Подключение</h2><label><input id="auto" type="checkbox" checked> Подключаться при запуске</label><label><input id="retry" type="checkbox" checked> Восстанавливать связь</label><p>Повторный выбор устройства может потребоваться, если браузер не сохранил доступ.</p><button id="install">Установить на главный экран</button><form method="dialog"><button>Готово</button></form></dialog>
-<dialog id="dates"><h2>Дата этикетки</h2><input id="date" type="date"><button id="fixed">Установить дату</button><label>Автодата · дней от сегодня<input type="number" id="days" value="0" min="-3650" max="3650"></label><button id="today">Применить автодату</button></dialog>
-<dialog id="full"><form method="dialog"><button>Закрыть</button></form><div></div></dialog>
-<script type="module" src="app.js"></script></html>
+<html lang="ru" data-version="miniprint-site-v3">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>MiniPrint</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="192.png" />
+    <link rel="stylesheet" href="components.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="topbar">
+        <div class="brand">
+          <img src="mark.svg" width="44" alt="" />
+          MiniPrint
+        </div>
+        <div id="device">
+          <div class="deviceLine">
+            <b>MXW01</b>
+            <span id="state">Не подключён</span>
+            <button id="battery" disabled title="Заряд принтера">
+              <span class="cell"></span>
+              <b id="charge">—</b>
+            </button>
+          </div>
+          <div id="hint" role="status">Включите принтер и выберите его в списке Bluetooth.</div>
+        </div>
+        <button class="primary-action" id="connect">
+          <i>Bluetooth</i>
+          <b id="action">Подключить</b>
+        </button>
+        <button title="Настройки" id="settings"><i>Settings</i></button>
+      </div>
+      <div id="updateNotice" role="status" hidden>
+        <span>Доступна новая версия. Сохраните изменения перед обновлением.</span>
+        <button class="primary-action" id="applyUpdate">Обновить</button>
+      </div>
+      <div id="line" hidden></div>
+    </header>
+    <main>
+      <nav>
+        <button data-editor="label" aria-controls="labelPanel" class="active">
+          <i>Tag</i>
+          Этикетка
+        </button>
+        <button data-editor="text" aria-controls="textPanel">
+          <i>Type</i>
+          Текст
+        </button>
+        <button data-editor="photo" aria-controls="photoPanel">
+          <i>Image</i>
+          Фото
+        </button>
+        <button data-editor="modular" aria-controls="modular">
+          <i>Plus</i>
+          Модульный
+        </button>
+      </nav>
+      <section id="editor">
+        <article id="labelPanel">
+          <h2>
+            Этикетка
+            <button type="button" id="labelFormat">50 × 15 мм</button>
+          </h2>
+          <div class="row">
+            <select id="templates" aria-label="Шаблоны">
+              <option value="">Мои шаблоны</option>
+            </select>
+            <div class="templateActions">
+              <button id="save">
+                <i>Bookmark</i>
+                Сохранить
+              </button>
+              <button title="Удалить шаблон" id="del"><i>Trash2</i></button>
+            </div>
+          </div>
+          <label>Строка 1</label>
+          <div class="row">
+            <input id="first" aria-label="Строка 1" />
+            <button id="calendar" title="Дата"><i>CalendarDays</i></button>
+          </div>
+          <label>
+            Строка 2
+            <input id="second" value="Лосось" />
+          </label>
+          <label>
+            Строка 3
+            <input id="third" value="20" />
+          </label>
+          <p>Оставьте третью строку пустой для переноса длинного названия.</p>
+        </article>
+        <article id="textPanel" hidden>
+          <h2>
+            Текст
+            <small id="count"></small>
+          </h2>
+          <p>Длина ленты рассчитывается автоматически по тексту и шрифту. Максимум — 1 м.</p>
+          <textarea id="note" rows="5" placeholder="Введите текст">MiniPrint</textarea>
+          <div class="row">
+            <select id="family">
+              <option value="Arial">Без засечек</option>
+              <option value="Georgia">С засечками</option>
+              <option value="monospace">Моноширинный</option>
+            </select>
+            <select id="align">
+              <option value="center">По центру</option>
+              <option value="left">Слева</option>
+              <option value="right">Справа</option>
+            </select>
+          </div>
+        </article>
+        <article id="photoPanel" hidden>
+          <h2>Редактор фото</h2>
+          <p>Выберите до пяти фото. Участки разных фото можно объединить в одну очередь.</p>
+          <input
+            id="photo"
+            type="file"
+            multiple
+            accept="image/*"
+            aria-label="Выбрать новый набор фотографий"
+          />
+          <p id="photoStatus" role="status" hidden></p>
+          <div id="cropTools" hidden>
+            <p id="reorderTip" hidden>Перетащите миниатюру, чтобы изменить порядок печати.</p>
+            <div id="gallery" aria-label="Фотографии в порядке печати"></div>
+            <div class="row">
+              <button id="appendPhoto">
+                <i>Plus</i>
+                Добавить
+              </button>
+              <button id="deletePhoto">
+                <i>Trash2</i>
+                Убрать фото
+              </button>
+            </div>
+            <input id="morePhotos" type="file" multiple accept="image/*" hidden />
+            <div id="queueBox" hidden>
+              <div class="row">
+                <strong>Порядок печати</strong>
+                <button id="groupPhotos">По фото</button>
+              </div>
+              <p>Перетащите за номер. Нажмите на миниатюру, чтобы изменить участок.</p>
+              <div id="queue"></div>
+            </div>
+            <p>
+              Потяните за угол рамки или выделите область на фото. Перетащите рамку, чтобы сдвинуть
+              её.
+            </p>
+            <div
+              id="cropSource"
+              tabindex="0"
+              aria-label="Кадрирование. Стрелки перемещают рамку, Shift со стрелками меняет её размер."
+            >
+              <img id="original" alt="Исходное фото" draggable="false" />
+              <div id="frame">
+                <b data-edge="nw"></b>
+                <b data-edge="ne"></b>
+                <b data-edge="sw"></b>
+                <b data-edge="se"></b>
+              </div>
+            </div>
+            <div class="row">
+              <strong>Участки</strong>
+              <output id="cropSize"></output>
+            </div>
+            <div id="regions" class="row" aria-label="Участки в порядке печати"></div>
+            <div class="row">
+              <button id="addRegion">
+                <i>Plus</i>
+                Участок
+              </button>
+              <button id="removeRegion">
+                <i>Trash2</i>
+                Удалить
+              </button>
+            </div>
+            <button id="fit">Фото целиком</button>
+            <div class="row" id="editScope">
+              <button id="editPhoto" aria-pressed="true">Всё фото</button>
+              <button id="editPart" aria-pressed="false">Этот участок</button>
+            </div>
+            <div id="proof">
+              <img id="proofImage" alt="Результат обработки участка" />
+              <output id="proofTitle"></output>
+            </div>
+          </div>
+          <label for="light">Яркость</label>
+          <div class="row scale">
+            <input id="light" type="range" min="-100" max="100" value="0" />
+            <output for="light" id="lightValue">50%</output>
+          </div>
+          <div id="effects" hidden>
+            <label for="contrast">Контраст</label>
+            <div class="row scale">
+              <input id="contrast" type="range" min="0" max="200" value="100" />
+              <output for="contrast" id="contrastValue">100%</output>
+            </div>
+            <div class="row">
+              <button id="mirror" aria-pressed="false">Отразить</button>
+              <button id="negative" aria-pressed="false">Негатив</button>
+            </div>
+            <button id="rotate">
+              <i>RotateCw</i>
+              Повернуть на 90°
+            </button>
+            <button id="resetEdits">Сбросить обработку</button>
+          </div>
+        </article>
+        <article id="modular" hidden>
+          <h2>
+            Модульный
+            <small id="moduleCount"></small>
+          </h2>
+          <p>
+            От 1 до 32 строк. Лента удлиняется под содержимое. Фото и QR-коды обрабатываются на
+            устройстве.
+          </p>
+          <div class="row">
+            <select id="modSaved" aria-label="Модульные шаблоны"></select>
+            <button id="modSave">Сохранить</button>
+            <button id="modDelete" aria-label="Удалить шаблон"><i>Trash2</i></button>
+          </div>
+          <p id="reorderRows" hidden>Чтобы поменять порядок, перетащите строку за её номер.</p>
+          <div id="moduleFrame"></div>
+          <div id="moduleRows"></div>
+          <button id="addModule">
+            <i>Plus</i>
+            Добавить строку
+          </button>
+          <div class="row">
+            <button id="modImport">
+              <i>Upload</i>
+              Импорт
+            </button>
+            <button id="modExport">
+              <i>Download</i>
+              Экспорт
+            </button>
+          </div>
+          <input id="modJson" type="file" accept=".json" hidden />
+        </article>
+        <div id="font">
+          <label>Размер шрифта</label>
+          <div class="row">
+            <input type="range" min="16" max="40" value="40" id="size" />
+            <output id="points"></output>
+            <button id="bold" aria-pressed="false" title="Жирный">Ж</button>
+          </div>
+        </div>
+        <div class="row" id="transfer">
+          <button id="load">
+            <i>Upload</i>
+            Импорт
+          </button>
+          <input id="json" type="file" accept=".json" hidden />
+          <button id="export">
+            <i>Download</i>
+            Экспорт
+          </button>
+        </div>
+      </section>
+      <section id="preview">
+        <h2>
+          Предпросмотр
+          <span></span>
+          <button title="Увеличить" id="expand"><i>Expand</i></button>
+        </h2>
+        <div id="stage">
+          <div id="drawing">
+            <div class="printer" aria-hidden="true">
+              <svg class="face" viewBox="0 0 360 74">
+                <path fill="#fffdf8" d="M75 41 80 7Q178 2 279 7L285 41Z" />
+                <path d="M97 16q66-3 161 0m-162 7q53-2 108-1" stroke="#bab1ca" stroke-width="3" />
+                <path d="M4 71Q7 35 33 34Q155 29 328 34Q352 35 356 71" fill="#b9e5d7" />
+                <path d="M18 54q4-11 21-12l36-1m231 0 19 1" stroke="white" stroke-width="4" />
+                <path d="M116 29h127" stroke-width="3" />
+                <g fill="#f3aca8" stroke="none">
+                  <ellipse cx="149" cy="58" rx="8" ry="4" />
+                  <ellipse cx="211" cy="58" rx="8" ry="4" />
+                </g>
+                <g fill="currentColor">
+                  <ellipse cx="158" cy="51" rx="2.4" ry="4" />
+                  <ellipse cx="202" cy="51" rx="2.4" ry="4" />
+                </g>
+                <path d="M173 54q7 9 14 0m-116 1 4-6m4 6 4-6m4 6 4-6" />
+                <circle class="lamp" cx="299" cy="52" r="6" />
+                <path fill="#ffda86" d="m43 2 3 10 10 4-10 3-3 10-4-10-10-3 10-4z" />
+                <path d="m313 18 2-9m6 12 7-8m-1 14 10-3" stroke="#bd7264" stroke-width="3" />
+              </svg>
+            </div>
+            <div id="sheet">
+              <div id="paper"></div>
+              <div id="cuts" aria-hidden="true"></div>
+              <div id="dimensions" hidden>
+                <div class="axis across"></div>
+                <div class="axis along"></div>
+                <div class="paperSize">
+                  384 ×
+                  <span id="heightDots"></span>
+                  <span id="heightMm"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <small id="measure"></small>
+        </div>
+        <div class="row">
+          <strong>Плотность</strong>
+          <input
+            id="density"
+            aria-label="Плотность печати"
+            type="range"
+            min="50"
+            max="100"
+            value="100"
+          />
+          <output id="power" for="density">100%</output>
+        </div>
+        <div class="row" id="copyControls">
+          <strong>Копии</strong>
+          <span></span>
+          <button id="minus" aria-label="Уменьшить количество копий">−</button>
+          <output id="copies" aria-label="Копии">1</output>
+          <button id="plus" aria-label="Увеличить количество копий">+</button>
+        </div>
+        <div id="noticeSlot">
+          <div id="printNotices">
+            <p id="lowCharge" role="status" hidden></p>
+            <p id="storageWarning" role="status" hidden></p>
+            <small id="partsInfo"></small>
+            <div id="job" hidden>
+              <div role="status" id="jobTitle"></div>
+              <div id="jobDetail"></div>
+              <progress id="progress" max="100" value="0" aria-label="Передано данных"></progress>
+            </div>
+            <p role="status" id="message"></p>
+          </div>
+        </div>
+        <div id="printSlot">
+          <div id="printBar">
+            <button class="primary-action" id="print">
+              <i>Printer</i>
+              <b>Печать</b>
+            </button>
+          </div>
+        </div>
+        <div class="row">
+          <button id="png">
+            <i>Download</i>
+            Сохранить PNG
+          </button>
+          <button id="system">Печать через ОС</button>
+        </div>
+        <details id="help">
+          <summary>Как подключить принтер?</summary>
+          <p id="support">
+            Откройте сайт в Chrome на Android, Windows, macOS или ChromeOS. Включите MXW01,
+            отключите его от других устройств и нажмите «Подключить». Выберите принтер в списке
+            Bluetooth. Чтобы обновить заряд, нажмите на батарейку.
+          </p>
+        </details>
+      </section>
+    </main>
+    <dialog id="prefs">
+      <h2>Подключение</h2>
+      <label>
+        <input id="auto" type="checkbox" checked />
+        Подключаться при запуске
+      </label>
+      <label>
+        <input id="retry" type="checkbox" checked />
+        Восстанавливать связь
+      </label>
+      <p>Повторный выбор устройства может потребоваться, если браузер не сохранил доступ.</p>
+      <button id="install">Установить на главный экран</button>
+      <form method="dialog"><button>Готово</button></form>
+    </dialog>
+    <dialog id="dates">
+      <h2>Дата этикетки</h2>
+      <input id="date" type="date" />
+      <button id="fixed">Установить дату</button>
+      <label>
+        Автодата · дней от сегодня
+        <input type="number" id="days" value="0" min="-3650" max="3650" />
+      </label>
+      <button id="today">Применить автодату</button>
+    </dialog>
+    <dialog id="full">
+      <form method="dialog"><button>Закрыть</button></form>
+      <div></div>
+    </dialog>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

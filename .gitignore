@@ -18,3 +18,4 @@ signing.properties
 Thumbs.db
 /outputs/
 .codex-attachments/
+/web/node_modules/

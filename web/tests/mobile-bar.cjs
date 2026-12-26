@@ -1,7 +1,7 @@
 const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
 ;(async()=>{
- const browser=await chromium.launch({channel:'msedge'})
+ const browser=await chromium.launch({channel:process.env.MINIPRINT_BROWSER || 'msedge'})
  try{
   const p=await browser.newPage({viewport:{width:390,height:820},hasTouch:true})
   await p.addInitScript(()=>Object.defineProperty(navigator,'bluetooth',{value:{}}))

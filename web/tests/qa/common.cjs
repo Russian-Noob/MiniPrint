@@ -2,7 +2,7 @@ const {chromium}=require('playwright'),fs=require('fs')
 process.chdir(require('path').resolve(__dirname,'../../../build/qa'))
 module.exports=async(name,fn)=>{
  if(process.argv[2]?.includes('127.0.0.1'))name+='-local'
- const b=await chromium.launch({channel:'msedge'})
+ const b=await chromium.launch({channel:process.env.MINIPRINT_BROWSER || 'msedge'})
  const log=(ok,t,details='')=>{if(!ok)process.exitCode=1;fs.appendFileSync(name+'.log',(ok?'PASS ':'FAIL ')+t+' '+JSON.stringify(details)+'\n')}
  fs.writeFileSync(name+'.log','')
  try{

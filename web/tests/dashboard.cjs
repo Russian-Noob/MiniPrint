@@ -1,7 +1,7 @@
 const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
 ;(async()=>{
- const browser=await chromium.launch({channel:'msedge'})
+ const browser=await chromium.launch({channel:process.env.MINIPRINT_BROWSER || 'msedge'})
  try{
   const page=await browser.newPage({viewport:{width:1250,height:940}})
   const errors=[]

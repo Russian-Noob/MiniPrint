@@ -1,0 +1,57 @@
+:root {
+  --accent: #71529e;
+  --accent-ink: #604380;
+  --focus: #7955b5;
+  --error-bg: #ffeaef;
+  --selected-border: #554969;
+  --card-border: #ded5e4;
+  --control-border: #dcd5df;
+  --surface: #fffefa;
+  --page: #fcf8f0;
+  --ink: #39334d;
+  --muted: #564a6a;
+  --success-bg: #dcf7ed;
+  --label-bg: #e7ddfc;
+  --text-bg: #ffe0cc;
+  --photo-bg: #cceddf;
+  --modular-bg: #ffe5ef;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --gap-sm: 6px;
+  --gap-md: 10px;
+  --control-height: 42px;
+}
+
+button,
+input,
+select,
+textarea {
+  border-radius: 11px;
+  border: 1px solid var(--control-border);
+  color: inherit;
+  background: white;
+  font: inherit;
+  min-height: var(--control-height);
+  padding: 9px 12px;
+}
+button {
+  cursor: pointer;
+  justify-content: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+button:hover {
+  background: #f3f0ff;
+  color: #583ad8;
+  border-color: #e4ddff;
+}
+button.primary-action {
+  background: var(--accent);
+  color: white;
+  border: 0;
+}
+button.primary-action:hover {
+  background: var(--accent-ink);
+}

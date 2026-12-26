@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict')
 const {chromium}=require('playwright')
 ;(async()=>{
- const browser=await chromium.launch({channel:'msedge'})
+ const browser=await chromium.launch({channel:process.env.MINIPRINT_BROWSER || 'msedge'})
  try{
   const page=await browser.newPage({permissions:['clipboard-read','clipboard-write']})
   await page.goto(process.argv[2]||'http://127.0.0.1:8765/')

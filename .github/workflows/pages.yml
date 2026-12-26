@@ -22,8 +22,17 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - run: node web/tests/printer.mjs
-      - run: python3 web/build_site.py
+      - name: Install locked web dependencies
+        working-directory: web
+        run: npm ci --no-fund --no-audit
+      - name: Install test browser and image fixtures
+        run: |
+          python3 -m pip install Pillow==11.3.0
+          node web/node_modules/playwright/cli.js install --with-deps chromium
+      - name: Typecheck, build and test the Pages artifact
+        env:
+          MINIPRINT_BROWSER: chromium
+        run: python3 web/tests/run_local.py
       - uses: actions/upload-pages-artifact@v4
         with:
           path: build/public-site

@@ -18,7 +18,7 @@ const server=http.createServer((req,res)=>{
  res.end(data)
 })
 ;(async()=>{
- const b=await chromium.launch({channel:'msedge'})
+ const b=await chromium.launch({channel:process.env.MINIPRINT_BROWSER || 'msedge'})
  try{
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
   const p=await b.newPage()
