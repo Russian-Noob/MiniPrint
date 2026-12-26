@@ -20,7 +20,9 @@ require('./common.cjs')('layout',async({p,mode,log})=>{
  if(el.tagName==='SELECT'){
  const ctx=document.createElement('canvas').getContext('2d'),css=getComputedStyle(el)
  ctx.font=css.font
- if(ctx.measureText(el.selectedOptions[0]?.textContent||'').width+parseFloat(css.paddingLeft)+parseFloat(css.paddingRight)+17>el.clientWidth)errors.push((el.id||el.value)+' label')
+ const options=el.id==='family'||el.id==='align'?el.options:el.selectedOptions
+ const widest=Math.max(...Array.from(options,option=>ctx.measureText(option.textContent).width))
+ if(widest+parseFloat(css.paddingLeft)+parseFloat(css.paddingRight)+17>el.clientWidth)errors.push((el.id||el.value)+' label')
  }
  if(el.tagName==='SELECT'&&el.clientWidth<84)errors.push((el.id||el.value)+' narrow')
  }

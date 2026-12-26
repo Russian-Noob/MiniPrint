@@ -294,6 +294,15 @@ summary {
 .row:has(#templates) {
   flex-wrap: wrap;
 }
+#textPanel .row {
+  flex-wrap: wrap;
+}
+#family {
+  flex: 1 1 10.5em;
+}
+#align {
+  flex: 1 1 8em;
+}
 #templates {
   flex: 1 1 158px;
   min-width: 0;
