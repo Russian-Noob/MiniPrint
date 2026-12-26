@@ -24,6 +24,11 @@ require('./common.cjs')('label-size',async({p,mode,log,sim,print,set,raster})=>{
  })
  log(centers.every(Boolean),'Three centered rows',centers)
  await p.click('#save')
+ const download=p.waitForEvent('download')
+ await p.click('#export')
+ const file=await download
+ log(file.suggestedFilename()==='MiniPrint.json' &&
+  JSON.parse(require('node:fs').readFileSync(await file.path(),'utf8'))[0][0]==='1','Export JSON')
  await mode(2);await mode(1)
  await check(30)
  log((await print())[0][0]===240,'Print 240 rows')

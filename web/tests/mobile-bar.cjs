@@ -4,7 +4,7 @@ const assert=require('node:assert/strict')
  const browser=await chromium.launch({channel:process.env.MINIPRINT_BROWSER || 'msedge'})
  try{
   const p=await browser.newPage({viewport:{width:390,height:820},hasTouch:true})
-  await p.addInitScript(()=>Object.defineProperty(navigator,'bluetooth',{value:{}}))
+  await p.addInitScript(()=>Object.defineProperty(navigator,'bluetooth',{value:{requestDevice:async()=>({id:'sim'})}}))
   await p.goto(process.argv[2]||'http://127.0.0.1:8788/')
   await p.waitForFunction(()=>navigator.serviceWorker.controller&&document.querySelector('#printSlot.floating'),null,{timeout:90000})
   const atBottom=async floating=>{

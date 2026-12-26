@@ -238,7 +238,23 @@ $('png').onclick = () => {
   a.href = c.toDataURL()
   a.click()
 }
-const bluetooth = !!navigator.bluetooth
+const ios =
+  /iPhone|iPad/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+const standalone =
+  matchMedia('(display-mode: standalone)').matches ||
+  ('standalone' in navigator && navigator.standalone)
+const safari =
+  ios &&
+  (standalone ||
+    (/Safari\//.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(navigator.userAgent)))
+function getBluetooth() {
+  return window.isSecureContext && typeof navigator.bluetooth?.requestDevice === 'function'
+    ? navigator.bluetooth
+    : null
+}
+let bluetooth
+const support = $('support').textContent
 let feedback = ''
 let batteryLevel = null
 const session = createSession(
@@ -256,8 +272,11 @@ const session = createSession(
     remember: (id) => saveSetting('device', id),
     retryEnabled: () => $('retry').checked,
     message: msg,
+    permissionHint: safari
+      ? 'В меню страницы Safari разрешите beacio доступ к этому сайту. В Настройках → Конфиденциальность и безопасность → Bluetooth включите beacio. Обновите страницу и нажмите «Подключить».'
+      : undefined,
   },
-  navigator.bluetooth,
+  getBluetooth,
 )
 function battery(value) {
   batteryLevel = value
@@ -322,14 +341,30 @@ function status(title, detail = '', type = '') {
   controls()
   hint()
 }
-if (!bluetooth) {
-  $('help').open = true
-  $('state').textContent = 'Без Bluetooth'
-  $('support').textContent =
-    'Этот браузер не поддерживает Web Bluetooth. Для прямой печати на MXW01 откройте сайт в Chrome на Android, Windows, macOS или ChromeOS. На iPhone и iPad можно сохранить PNG или выбрать системный принтер.'
-  $('print').hidden = true
-  $('density').parentElement.hidden = true
-  $('copies').parentElement.hidden = true
+let printBarReady = false
+function refreshBluetooth() {
+  if (session.connected || session.connecting || session.busy || session.checking) return
+  const available = !!getBluetooth()
+  if (available === bluetooth) return
+  bluetooth = available
+  const guide = !bluetooth && safari && window.isSecureContext
+  $('safariGuide').hidden = !guide
+  $('safariPwa').hidden = !standalone
+  $('help').hidden = guide
+  $('help').open = !bluetooth && !guide
+  $('support').textContent = bluetooth
+    ? support
+    : !window.isSecureContext
+      ? 'Для подключения MXW01 откройте MiniPrint по HTTPS.'
+      : 'Для прямой печати на MXW01 откройте сайт в Chrome на Android, Windows, macOS или ChromeOS. Также доступны PNG и системная печать.'
+  $('print').hidden = !bluetooth
+  $('density').parentElement.hidden = !bluetooth
+  $('copyControls').hidden = !bluetooth
+  if (bluetooth && !printBarReady) {
+    setupPrintBar(mobile, reducedMotion)
+    printBarReady = true
+  }
+  status(bluetooth ? 'Не подключён' : 'Без Bluetooth')
 }
 const mobile = matchMedia('screen and (max-width:800px)')
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -398,11 +433,19 @@ setupTemplates({
   msg,
 })
 select('label')
-status(bluetooth ? 'Не подключён' : 'Без Bluetooth')
-if (bluetooth) setupPrintBar(mobile, reducedMotion)
+refreshBluetooth()
+window.addEventListener('pageshow', refreshBluetooth)
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refreshBluetooth()
+})
 $('battery').onclick = session.check
 $('connect').onclick = () => {
-  if (!bluetooth) return alert($('support').textContent)
+  refreshBluetooth()
+  if (!bluetooth) {
+    if (!$('safariGuide').hidden) $('safariGuide').focus()
+    else alert($('support').textContent)
+    return
+  }
   if (session.connected) session.disconnect()
   else void session.connect()
 }

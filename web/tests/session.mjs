@@ -17,7 +17,7 @@ const session = createSession(
     remember: (id) => (remembered = id),
     retryEnabled: () => false,
   },
-  bluetooth,
+  () => bluetooth,
 )
 const part = new Uint8Array(48)
 const report = { start: noop, progress: noop }

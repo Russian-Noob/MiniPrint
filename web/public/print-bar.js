@@ -31,7 +31,9 @@ export function setupPrintBar(mobile, reducedMotion) {
   // Reserve space when the notices follow the floating controls.
   new ResizeObserver(() => {
     const height = $('printNotices').offsetHeight
-    document.documentElement.style.setProperty('--notice-height', height + 'px')
+    requestAnimationFrame(() => {
+      document.documentElement.style.setProperty('--notice-height', height + 'px')
+    })
   }).observe($('printNotices'))
   layoutPrintBar()
   mobile.addEventListener('change', layoutPrintBar)

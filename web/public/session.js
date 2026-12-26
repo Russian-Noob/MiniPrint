@@ -6,14 +6,15 @@ import { explain } from './errors.js'
  * status:(title:string,detail?:string,style?:string)=>void,
  * battery:(level:number|null)=>void, controls:()=>void, pause:()=>void,
  * remember:(id?:string)=>void, retryEnabled:()=>boolean, message:(text:string)=>void
+ * permissionHint?:string
  * }} SessionEvents
  */
 
 /** No DOM ownership. A reconnect restores the link only, never a pending job.
  * @param {SessionEvents} events
- * @param {Bluetooth} bluetooth
+ * @param {()=>Bluetooth|null} getBluetooth
  */
-export function createSession(events, bluetooth) {
+export function createSession(events, getBluetooth) {
   /** @type {Printer|null} */
   let link = null
   /** @type {Printer|null} */
@@ -38,6 +39,7 @@ export function createSession(events, bluetooth) {
 
   /** @param {BluetoothDevice} [device] */
   async function connect(device, attempt = 0) {
+    const bluetooth = getBluetooth()
     if (opening || printing || checking || link || !bluetooth) return
     clearTimeout(retryTimer)
     const candidate = new Printer()
@@ -80,7 +82,7 @@ export function createSession(events, bluetooth) {
       events.message('')
     } catch (error) {
       device?.gatt?.disconnect()
-      events.status('Не подключён', explain(error), 'problem')
+      events.status('Не подключён', explain(error, 'printer', events.permissionHint), 'problem')
       if (attempt && device) retry(device, attempt + 1)
     } finally {
       opening = null
@@ -88,6 +90,7 @@ export function createSession(events, bluetooth) {
     }
   }
   async function restore(id) {
+    const bluetooth = getBluetooth()
     if (!id || !bluetooth?.getDevices) return
     try {
       const devices = await bluetooth.getDevices()

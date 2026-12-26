@@ -604,6 +604,60 @@ canvas {
   font-size: 13px;
   margin-bottom: 0;
 }
+#safariGuide {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  background: #f6f1fc;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 12px;
+}
+#safariGuide h3 {
+  margin: 0;
+  font-size: 17px;
+  color: var(--ink);
+}
+#safariGuide p,
+#safariGuide ol {
+  margin: 10px 0;
+}
+#safariGuide ol {
+  padding-inline-start: 22px;
+}
+#safariGuide li + li {
+  margin-top: 5px;
+}
+#safariGuide p:last-child {
+  margin: 0;
+}
+#safariPwa {
+  font-weight: 600;
+}
+#safariGuide a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+#safariGuide .install-beacio {
+  justify-content: center;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 11px;
+  background: var(--accent);
+  color: white;
+  text-decoration: none;
+}
+#safariGuide .install-beacio:hover {
+  background: var(--accent-ink);
+}
+#safariGuide:focus,
+#safariGuide a:focus-visible,
 button:focus-visible {
   outline: 3px solid #937dff;
   outline-offset: 2px;

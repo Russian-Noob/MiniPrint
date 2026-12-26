@@ -116,6 +116,8 @@ interface MiniPrintElements {
   stage: HTMLElementTagNameMap['div']
   state: HTMLElementTagNameMap['span']
   storageWarning: HTMLElementTagNameMap['p']
+  safariGuide: HTMLElementTagNameMap['aside']
+  safariPwa: HTMLElementTagNameMap['p']
   support: HTMLElementTagNameMap['p']
   system: HTMLElementTagNameMap['button']
   templates: HTMLElementTagNameMap['select']
