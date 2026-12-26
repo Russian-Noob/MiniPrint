@@ -15,6 +15,7 @@ html {
   scroll-padding-top: 108px;
 }
 header {
+  padding-top: env(safe-area-inset-top);
   background: var(--surface);
   border-bottom: 1px solid #e2d9d4;
   position: sticky;
@@ -805,7 +806,7 @@ input[type='date'] {
   }
   #printSlot.floating #printBar {
     position: fixed;
-    bottom: 0;
+    bottom: var(--keyboard, 0px);
     left: 0;
     right: 0;
     z-index: 4;
@@ -819,7 +820,7 @@ input[type='date'] {
   #noticeSlot:has(+ #printSlot.floating) #printNotices {
     position: fixed;
     z-index: 4;
-    bottom: calc(78px + env(safe-area-inset-bottom));
+    bottom: calc(78px + env(safe-area-inset-bottom) + var(--keyboard, 0px));
     left: 10px;
     right: 10px;
     max-height: 30dvh;
@@ -861,6 +862,45 @@ input[type='date'] {
   }
   #printSlot:has(#print[hidden]) {
     display: none;
+  }
+}
+@media screen {
+  .topbar,
+  main {
+    padding-left: max(14px, env(safe-area-inset-left));
+    padding-right: max(14px, env(safe-area-inset-right));
+  }
+  main {
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
+  }
+  #printSlot.floating #printBar,
+  #noticeSlot:has(+ #printSlot.floating) #printNotices {
+    padding-left: max(14px, env(safe-area-inset-left));
+    padding-right: max(14px, env(safe-area-inset-right));
+  }
+  html {
+    scroll-padding-bottom: calc(86px + env(safe-area-inset-bottom) + var(--notice-height, 0px) + var(--keyboard, 0px));
+  }
+  html.compact header {
+    position: static;
+  }
+  html.compact {
+    scroll-padding-top: 8px;
+  }
+  html.compact #noticeSlot:has(+ #printSlot.floating) #printNotices {
+    max-height: 15dvh;
+  }
+  select,
+  .moduleRow select {
+    font-size: 16px;
+    max-width: 100%;
+  }
+}
+@media screen and (min-width: 801px) {
+  .topbar,
+  main {
+    padding-left: max(24px, env(safe-area-inset-left));
+    padding-right: max(24px, env(safe-area-inset-right));
   }
 }
 @media screen and (max-width: 480px) {

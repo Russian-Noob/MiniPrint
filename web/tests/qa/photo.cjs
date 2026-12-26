@@ -17,16 +17,18 @@ require('./common.cjs')('photo',async({p,log,mode,raster,set,sim,print})=>{
   await p.setInputFiles('#photo',file)
   await p.waitForFunction(()=>window.changed===2)
  }
- for(const file of ['sample.jpg','sample.webp','sample.bmp','sample.gif','alpha.png','large.png','tiny.png','portrait.png','exif.jpg','wide.png','tall.png','white.png','bad.png','sample.png']){
+ for(const file of ['sample.jpg','sample.webp','sample.bmp','sample.gif','alpha.png','large.png','tiny.png','portrait.png','exif.jpg','wide.png','tall.png','white.png','sample.png']){
   await load(file)
   if(file==='sample.jpg')log(await check('light','50%'),'photo reset')
   const [c]=await raster(),jobs=await print()
-  log(file==='bad.png'||file==='white.png'?!jobs.length:
+  log(file==='white.png'?!jobs.length:
    jobs.length===Math.ceil(c.h/1024)&&c.ink&&c.w===384&&jobs.reduce((sum,j)=>sum+j[0],0)===c.h,file,c)
   if(file==='tall.png')log(c.h>1024,'tall photo grows beyond one job')
  }
  const snap=async()=>(await raster())[0]
  const base=await snap()
+ await load('bad.png')
+ log((await snap()).hash===base.hash&&await p.isVisible('#photoStatus'),'invalid replacement preserves photo')
  await p.click('#rotate');const rotated=await snap()
  log(rotated.h===576,'rotated full frame',rotated)
  for(let i=0;i<3;i++)await p.click('#rotate')

@@ -2,7 +2,7 @@
 <html lang="ru" data-version="miniprint-site-v3">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title>MiniPrint</title>
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" href="192.png" />
@@ -403,6 +403,9 @@
       </label>
       <p>Повторный выбор устройства может потребоваться, если браузер не сохранил доступ.</p>
       <button id="install">Установить на главный экран</button>
+      <button id="report">Скопировать отчёт</button>
+      <p id="reportStatus" role="status"></p>
+      <textarea id="reportText" readonly hidden rows="6" aria-label="Отчёт для копирования"></textarea>
       <form method="dialog"><button>Готово</button></form>
     </dialog>
     <dialog id="dates">

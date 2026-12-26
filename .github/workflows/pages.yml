@@ -29,7 +29,7 @@ jobs:
       - name: Install test browser and image fixtures
         run: |
           python3 -m pip install Pillow==11.3.0
-          node web/node_modules/playwright/cli.js install --with-deps chromium
+          node web/node_modules/playwright/cli.js install --with-deps chromium webkit
       - name: Typecheck, build and test the Pages artifact
         env:
           MINIPRINT_BROWSER: chromium

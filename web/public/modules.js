@@ -1,5 +1,6 @@
 import { icons, frames, decoration, paintIcon, paintFrame } from './decor.js'
 import { sortable } from './sortable.js'
+import { decodePhoto, imageError } from './images.js'
 import qrcode from './qrcode.js'
 import { raster, canvas, mono, JOB_ROWS } from './raster.js'
 import { getSetting, saveSetting } from './templates.js'
@@ -335,28 +336,28 @@ export function createModuleEditor({ date, render, msg }) {
               const file = field.files[0]
               if (!file) return
               field.disabled = true
-              r.photo = ''
-              thumb.hidden = true
-              render()
               let image
               try {
-                image = await createImageBitmap(file)
+                image = await decodePhoto(file, false)
                 const h = Math.max(1, Math.min(384, Math.ceil((384 * image.height) / image.width)))
                 const g = canvas(h),
                   w = Math.min(384, (h * image.width) / image.height)
                 g.drawImage(image, (384 - w) / 2, 0, w, h)
                 const c = mono(g, true)
-                if (!c.hasInk) throw Error()
+                if (!c.hasInk) throw Error('blank')
                 r.photo = btoa(String.fromCharCode(...raster(c)))
-                pictures.set(r, c)
+                // Use the same binary raster for live and restored templates.
+                pictures.delete(r)
                 thumb.src = c.toDataURL()
                 thumb.hidden = false
-              } catch {
-                field.value = ''
+                render()
+              } catch (error) {
+                render()
+                msg(error.message === 'blank' ? 'Выберите фото с видимым содержимым.' : imageError)
               } finally {
+                field.value = ''
                 image?.close()
                 field.disabled = false
-                render()
               }
             }
           } else {
@@ -536,7 +537,12 @@ export function createModuleEditor({ date, render, msg }) {
     const name = prompt('Название шаблона', $('modSaved').value)?.trim()
     if (!name || (saved.has(name) && !confirm('Заменить шаблон?'))) return
     if (name.length > 96) return msg('Название — до 96 символов.')
-    // Save only the visible type, never hidden content from an earlier choice.
+    saved.set(name, snapshot())
+    persist()
+    $('modSaved').value = name
+  }
+  // Save only the visible type, never hidden content from an earlier choice.
+  function snapshot() {
     const snapshot = rows.map((r) => {
       const copy = {
         ...empty(),
@@ -558,25 +564,26 @@ export function createModuleEditor({ date, render, msg }) {
       } else copy[r.type] = r[r.type]
       return copy
     })
-    saved.set(name, {
+    return {
       frame: outer.frame,
       thickness: outer.thickness,
       size: 40,
       bold: false,
       rows: snapshot,
-    })
-    persist()
-    $('modSaved').value = name
+    }
   }
   $('modSaved').onchange = (e) => {
     const t = saved.get($('modSaved').value)
     if (!t) return
+    restore(t)
+    render()
+  }
+  function restore(t) {
     outer.frame = t.frame
     outer.thickness = t.thickness
     outerPicker()
     rows = t.rows.map((r) => ({ ...r }))
     redraw()
-    render()
   }
   $('modDelete').onclick = () => {
     if ($('modSaved').value && confirm('Удалить шаблон?')) {
@@ -613,5 +620,13 @@ export function createModuleEditor({ date, render, msg }) {
     }
   }
   redraw()
-  return draw
+  return {
+    draw,
+    draft: () => rows.some((r) => r.type === 'photo') ? null : snapshot(),
+    restoreDraft(t) {
+      if (!t || t.rows.some((r) => r.type === 'photo' || r.photo)) throw Error()
+      checkTemplate(['Черновик', t])
+      restore(t)
+    },
+  }
 }

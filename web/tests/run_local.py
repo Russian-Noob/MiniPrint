@@ -39,7 +39,7 @@ def main():
 
     handler = functools.partial(Handler, directory=ROOT / 'build/public-site')
     suites = sorted(path for path in (TESTS / 'qa').glob('*.cjs') if path.stem != 'common')
-    suites.extend(TESTS / f'{name}.cjs' for name in ('check', 'dashboard', 'feedback', 'mobile-bar', 'limit'))
+    suites.extend(TESTS / f'{name}.cjs' for name in ('check', 'dashboard', 'feedback', 'mobile-bar', 'limit', 'webkit'))
     with TestServer(('127.0.0.1', 0), handler) as server:
         url = f'http://127.0.0.1:{server.server_port}/'
 

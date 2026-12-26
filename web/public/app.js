@@ -257,8 +257,17 @@ let bluetooth
 const support = $('support').textContent
 let feedback = ''
 let batteryLevel = null
+const recentErrors = []
+function recordError(stage, error) {
+  const name = error instanceof Error ? error.name : ''
+  const known = ['NotAllowedError', 'SecurityError', 'NetworkError', 'NotFoundError',
+    'AbortError', 'TimeoutError', 'InvalidStateError', 'QuotaExceededError', 'TypeError']
+  recentErrors.push(stage + ' · ' + (known.includes(name) ? name : 'Ошибка'))
+  if (recentErrors.length > 5) recentErrors.shift()
+}
 const session = createSession(
   {
+    error: recordError,
     status,
     controls,
     battery(value) {
@@ -367,8 +376,28 @@ function refreshBluetooth() {
   status(bluetooth ? 'Не подключён' : 'Без Bluetooth')
 }
 const mobile = matchMedia('screen and (max-width:800px)')
+const viewport = window.visualViewport
+function fitViewport() {
+  const root = document.documentElement
+  const height = viewport?.height ?? innerHeight
+  const inset = viewport && viewport.scale === 1
+    ? Math.max(0, innerHeight - height - viewport.offsetTop)
+    : 0
+  root.style.setProperty('--keyboard', inset + 'px')
+  root.classList.toggle('compact', height < 460)
+  const field = document.activeElement
+  if (inset && field instanceof HTMLElement && field.matches('textarea,input:not([type=range])')) {
+    const rect = field.getBoundingClientRect()
+    const bottom = viewport.offsetTop + height - (mobile.matches ? 86 + $('printNotices').offsetHeight : 8)
+    if (rect.bottom > bottom) field.scrollIntoView({ block: 'center' })
+  }
+}
+viewport?.addEventListener('resize', fitViewport)
+viewport?.addEventListener('scroll', fitViewport)
+window.addEventListener('resize', fitViewport)
+fitViewport()
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
-const drawModules = createModuleEditor({ date, render, msg })
+const modules = createModuleEditor({ date, render, msg })
 const drawPhotos = createPhotoEditor({
   render,
   reducedMotion,
@@ -419,7 +448,7 @@ const editors = {
       return drawPhotos()
     },
   },
-  modular: { hint: 'Заполните строки.', draw: drawModules },
+  modular: { hint: 'Заполните строки.', draw: modules.draw },
 }
 updateDensity()
 setupTemplates({
@@ -432,12 +461,113 @@ setupTemplates({
   isValid: () => editor.valid,
   msg,
 })
-select('label')
+const draftKey = 'MiniPrint.draft.v1'
+function saveDraft() {
+  try {
+    const mode = editor.mode
+    const modular = mode === 'modular' ? modules.draft() : null
+    if (mode === 'photo' || (mode === 'modular' && !modular)) {
+      sessionStorage.removeItem(draftKey)
+      return
+    }
+    const draft = {
+      mode, modular,
+      label: editor.snapshot(fields.map((f) => f.value)),
+      text: {
+        note: $('note').value,
+        family: $('family').value,
+        align: $('align').value,
+        size: sizes.text,
+        bold: bold.text,
+      },
+    }
+    sessionStorage.setItem(draftKey, JSON.stringify(draft))
+  } catch (error) {
+    recordError('Сохранение черновика', error)
+  }
+}
+function restoreDraft() {
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(draftKey) || 'null')
+    if (!draft) return 'label'
+    const { mode, label, text } = draft
+    if (!['label', 'text', 'modular'].includes(mode) ||
+        ![15, 30].includes(label.height) || !Array.isArray(label.rows) ||
+        label.rows.length !== 3 || !label.rows.every((s) => typeof s === 'string' && s.length <= 96) ||
+        !Number.isInteger(label.size) || label.size < 16 || label.size > label.height * 8 / 3 ||
+        typeof label.bold !== 'boolean' ||
+        (label.days !== null && (!Number.isInteger(label.days) || Math.abs(label.days) > 3650)) ||
+        typeof text.note !== 'string' || typeof text.bold !== 'boolean' ||
+        !Number.isInteger(text.size) || text.size < 16 || text.size > 96 ||
+        !['Arial', 'Georgia', 'monospace'].includes(text.family) ||
+        !['left', 'center', 'right'].includes(text.align)) return 'label'
+    if (mode === 'modular') modules.restoreDraft(draft.modular)
+    editor.restore(label)
+    fields.forEach((f, i) => (f.value = label.rows[i]))
+    $('note').value = text.note
+    $('family').value = text.family
+    $('align').value = text.align
+    sizes.text = text.size
+    bold.text = text.bold
+    return mode
+  } catch (error) {
+    recordError('Чтение черновика', error)
+    return 'label'
+  }
+}
+select(restoreDraft())
 refreshBluetooth()
-window.addEventListener('pageshow', refreshBluetooth)
+function resume() {
+  session.resume()
+  refreshBluetooth()
+}
+function suspend() {
+  session.suspend()
+  saveDraft()
+}
+window.addEventListener('pageshow', resume)
+window.addEventListener('pagehide', suspend)
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) refreshBluetooth()
+  if (document.hidden) suspend()
+  else resume()
 })
+function diagnosticReport() {
+  const ua = navigator.userAgent
+  const os = ios ? (/iPhone/.test(ua) ? 'iOS' : 'iPadOS')
+    : ua.match(/Android|Windows|Mac OS X|CrOS|Linux/)?.[0] || 'Другая ОС'
+  const browser = ua.match(/(Edg(?:iOS|A)?|CriOS|FxiOS|Chrome|Firefox|Version)\/(\d+)/)
+  const name = browser ? (browser[1] === 'Version' ? 'Safari' : browser[1]) + ' ' + browser[2] : 'Другой'
+  const { stage, methods } = session.diagnostics
+  const api = navigator.bluetooth
+  return [
+    'MiniPrint ' + document.documentElement.dataset.version,
+    os + ' · ' + name,
+    'Secure context ' + isSecureContext + ' · Web Bluetooth ' + !!api,
+    'requestDevice=' + (typeof api?.requestDevice === 'function') +
+      ', getDevices=' + (typeof api?.getDevices === 'function'),
+    ['connect', 'disconnect', 'getPrimaryService', 'getCharacteristic',
+      'startNotifications', 'writeValueWithoutResponse']
+      .map(key => key + '=' + (methods[key] ?? '?')).join(', '),
+    'Этап · ' + stage,
+    'MXW01 · ' + (session.connected ? 'подключён' : 'отключён') +
+      (session.busy ? ' · печать' : '') + ' · заряд ' + (batteryLevel ?? '—'),
+    'Ошибки · ' + (recentErrors.join(' / ') || 'нет'),
+  ].join('\n')
+}
+$('report').onclick = async () => {
+  const report = diagnosticReport()
+  const field = $('reportText')
+  field.hidden = true
+  try {
+    await navigator.clipboard.writeText(report)
+    $('reportStatus').textContent = 'Отчёт скопирован.'
+  } catch {
+    field.value = report
+    field.hidden = false
+    field.select()
+    $('reportStatus').textContent = 'Скопируйте выделенный текст вручную.'
+  }
+}
 $('battery').onclick = session.check
 $('connect').onclick = () => {
   refreshBluetooth()

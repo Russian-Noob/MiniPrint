@@ -1,8 +1,15 @@
 import { sortable } from './sortable.js'
+import { decodePhoto, imageError } from './images.js'
 import { canvas, mono, PRINT_WIDTH } from './raster.js'
 import { $ } from './dom.js'
 export function createPhotoEditor({ render, notify, reducedMotion }) {
   const source = $('cropSource')
+  const gallery = $('gallery')
+  let dragged = false
+  gallery.addEventListener('pointerdown', () => (dragged = false), true)
+  gallery.addEventListener('click', (event) => {
+    if (dragged && event.detail) event.stopPropagation()
+  }, true)
   function photoSize({ photo, angle }) {
     return angle % 2 ? [photo.height, photo.width] : [photo.width, photo.height]
   }
@@ -217,7 +224,6 @@ export function createPhotoEditor({ render, notify, reducedMotion }) {
     return c.toDataURL('image/webp', 0.94)
   }
   function enableReordering(button, item, from) {
-    const gallery = $('gallery')
     let gesture = null
     const positions = () =>
       Array.from(gallery.querySelectorAll('button'), (b) => b.getBoundingClientRect())
@@ -297,6 +303,7 @@ export function createPhotoEditor({ render, notify, reducedMotion }) {
       window.removeEventListener('blur', cancel)
       if (button.hasPointerCapture(e.pointerId)) button.releasePointerCapture(e.pointerId)
       if (!moved) return
+      dragged = true
       const before = positions()
       gallery.classList.remove('sorting')
       button.classList.remove('moving')
@@ -341,7 +348,7 @@ export function createPhotoEditor({ render, notify, reducedMotion }) {
     $('appendPhoto').disabled = album.length >= 5
     $('original').src = item.thumb
     const [w, h] = photoSize(item)
-    source.style.width = 'min(calc(100% - 32px), max(88px, ' + (52 * w) / h + 'vh))'
+    source.style.width = 'min(calc(100% - 32px), max(88px, ' + (52 * w) / h + 'dvh))'
     $('light').value = item.light
     selectRegion(item.active)
   }
@@ -362,20 +369,13 @@ export function createPhotoEditor({ render, notify, reducedMotion }) {
     $('effects').hidden = true
     $('photo').disabled = true
     $('cropTools').hidden = true
-    if (!append) {
-      for (const item of album) item.photo.close()
-      album = []
-      current = null
-      customOrder = null
-      queue.replaceChildren()
-    }
     render()
     const added = []
     try {
       for (const file of files) {
         photoMessage('Открываю фото ' + (added.length + 1) + ' из ' + files.length + '…')
         const item = {
-          photo: await createImageBitmap(file),
+          photo: await decodePhoto(file),
           name: file.name,
           ...neutral,
           active: 0,
@@ -384,13 +384,19 @@ export function createPhotoEditor({ render, notify, reducedMotion }) {
         added.push(item)
         Object.assign(item, { thumb: sourceImage(item) })
       }
+      if (!append) {
+        for (const item of album) item.photo.close()
+        album = []
+        customOrder = null
+        queue.replaceChildren()
+      }
       album.push(...added)
       current = added[0]
       partMode = false
       photoMessage('')
     } catch {
       for (const item of added) item.photo.close()
-      photoMessage('Не удалось открыть фото. Проверьте выбранные файлы.')
+      photoMessage(imageError)
     } finally {
       loadingPhotos = false
       $('photo').disabled = false

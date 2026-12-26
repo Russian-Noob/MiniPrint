@@ -9,6 +9,7 @@ const shell = [
   'errors.js',
   'templates.js',
   'photos.js',
+  'images.js',
   'raster.js',
   'typography.js',
   'updates.js',

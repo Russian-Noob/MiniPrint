@@ -53,6 +53,13 @@ result = await pending
 assert.equal(result.done, 0)
 assert.ok(result.error)
 assert.equal(session.busy, false)
+const backgroundJob = session.send([part], 2, 100, report)
+session.suspend()
+session.resume()
+result = await backgroundJob
+assert.equal(result.done, 0)
+assert.ok(result.error)
+assert.equal(session.busy, false)
 session.disconnect()
 assert.equal(remembered, undefined)
 Printer.prototype.open = async (d, onLost) => onLost()

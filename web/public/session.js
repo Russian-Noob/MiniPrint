@@ -6,7 +6,7 @@ import { explain } from './errors.js'
  * status:(title:string,detail?:string,style?:string)=>void,
  * battery:(level:number|null)=>void, controls:()=>void, pause:()=>void,
  * remember:(id?:string)=>void, retryEnabled:()=>boolean, message:(text:string)=>void
- * permissionHint?:string
+ * permissionHint?:string, error?:(stage:string,error:unknown)=>void
  * }} SessionEvents
  */
 
@@ -23,6 +23,9 @@ export function createSession(events, getBluetooth) {
   let checking = false
   let printing = false
   let cancelled = false
+  let suspended = false
+  let stage = 'Ожидание'
+  let methods = {}
 
   function retry(device, attempt) {
     clearTimeout(retryTimer)
@@ -30,6 +33,7 @@ export function createSession(events, getBluetooth) {
     retryTimer = window.setTimeout(
       () => {
         if (link || !events.retryEnabled()) return
+        if (suspended) return retry(device, attempt)
         if (printing || checking) return retry(device, attempt)
         void connect(device, attempt)
       },
@@ -43,7 +47,9 @@ export function createSession(events, getBluetooth) {
     if (opening || printing || checking || link || !bluetooth) return
     clearTimeout(retryTimer)
     const candidate = new Printer()
+    methods = candidate.methods
     opening = candidate
+    stage = device ? 'GATT' : 'Выбор устройства'
     events.status(
       attempt ? 'Повтор ' + attempt + ' из 3' : 'Поиск…',
       device ? 'Восстанавливаем соединение с MXW01…' : 'Выберите MXW01 в окне Bluetooth.',
@@ -55,17 +61,23 @@ export function createSession(events, getBluetooth) {
     candidate.onPause = () => {
       if (printing && !cancelled && link === candidate) events.pause()
     }
+    let disconnected = false
     try {
       device ??= await bluetooth.requestDevice({
         filters: [{ namePrefix: 'MXW01' }],
         optionalServices: [0xae30],
       })
       events.status('Подключение…', 'Проверяем состояние принтера…', 'waiting')
-      let disconnected = false
+      stage = 'GATT'
+      methods.connect = typeof device.gatt?.connect === 'function'
+      methods.disconnect = typeof device.gatt?.disconnect === 'function'
       await candidate.open(device, () => {
+        if (disconnected) return
         disconnected = true
         if (link !== candidate) return
         link = null
+        stage = 'Обрыв связи'
+        events.error?.(stage, new DOMException('Disconnected', 'NetworkError'))
         events.status(
           'Связь потеряна',
           events.retryEnabled()
@@ -77,13 +89,21 @@ export function createSession(events, getBluetooth) {
       })
       if (disconnected) throw Error('Связь потеряна')
       link = candidate
+      stage = 'Подключён'
       events.remember(device.id)
       events.status('Подключён')
       events.message('')
     } catch (error) {
-      device?.gatt?.disconnect()
+      events.error?.(stage, error)
+      stage = 'Ошибка подключения'
+      try {
+        device?.gatt?.disconnect?.()
+      } catch (failure) {
+        events.error?.('Отключение', failure)
+      }
       events.status('Не подключён', explain(error, 'printer', events.permissionHint), 'problem')
-      if (attempt && device) retry(device, attempt + 1)
+      if (attempt && device && !['NotAllowedError', 'SecurityError', 'AbortError'].includes(error?.name))
+        retry(device, attempt + 1)
     } finally {
       opening = null
       events.controls()
@@ -96,7 +116,8 @@ export function createSession(events, getBluetooth) {
       const devices = await bluetooth.getDevices()
       const device = devices.find((d) => d.id === id)
       if (device) await connect(device, 1)
-    } catch {
+    } catch (error) {
+      events.error?.('Восстановление', error)
       events.message('Выберите принтер вручную')
     }
   }
@@ -105,6 +126,7 @@ export function createSession(events, getBluetooth) {
     clearTimeout(retryTimer)
     const previous = link
     link = null
+    stage = 'Отключён'
     previous.device?.gatt?.disconnect()
     events.remember()
     events.status('Не подключён')
@@ -118,6 +140,7 @@ export function createSession(events, getBluetooth) {
       await current.check()
       if (link === current) events.status('Подключён')
     } catch (error) {
+      events.error?.('Проверка', error)
       if (link === current) {
         events.battery(null)
         events.status('Подключён', explain(error), 'problem')
@@ -132,6 +155,23 @@ export function createSession(events, getBluetooth) {
     cancelled = true
     events.controls()
     await link?.stop().catch(() => {})
+  }
+  function suspend() {
+    suspended = true
+    if (printing) void cancel()
+  }
+  function resume() {
+    suspended = false
+    const device = link?.device
+    if (!device) return
+    try {
+      if (getBluetooth() && device.gatt?.connected !== false) return
+      device.ongattserverdisconnected?.(new Event('gattserverdisconnected'))
+      device.gatt?.disconnect?.()
+    } catch (error) {
+      events.error?.('Возврат в браузер', error)
+      device.ongattserverdisconnected?.(new Event('gattserverdisconnected'))
+    }
   }
 
   /**
@@ -177,6 +217,7 @@ export function createSession(events, getBluetooth) {
       }
       return { done, error: '' }
     } catch (error) {
+      events.error?.(cancelled ? 'Отмена' : 'Печать', error)
       if (!cancelled && link === current) await current.stop().catch(() => {})
       return { done, error: explain(error) }
     } finally {
@@ -187,6 +228,11 @@ export function createSession(events, getBluetooth) {
     }
   }
   return {
+    suspend,
+    resume,
+    get diagnostics() {
+      return { stage, methods }
+    },
     get connected() {
       return !!link
     },

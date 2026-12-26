@@ -21,6 +21,8 @@ function command(op, data) {
   )
 }
 export class Printer {
+  /** @type {Record<string, boolean>} */
+  methods = {}
   /** @type {(level:number|null)=>void} */
   onBattery
   /** @type {()=>void} */
@@ -57,10 +59,16 @@ export class Printer {
       lost()
     }
     const server = await device.gatt.connect()
+    this.methods.getPrimaryService = typeof server.getPrimaryService === 'function'
     const service = await server.getPrimaryService(0xae30)
+    this.methods.getCharacteristic = typeof service.getCharacteristic === 'function'
     this.cmd = await service.getCharacteristic(0xae01)
     this.data = await service.getCharacteristic(0xae03)
     const rx = await service.getCharacteristic(0xae02)
+    this.methods.startNotifications = typeof rx.startNotifications === 'function'
+    this.methods.writeValueWithoutResponse =
+      typeof this.cmd.writeValueWithoutResponse === 'function' &&
+      typeof this.data.writeValueWithoutResponse === 'function'
     rx.oncharacteristicvaluechanged = (e) => {
       const v = rx.value
       this.receive(new Uint8Array(v.buffer, v.byteOffset, v.byteLength))
